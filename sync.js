@@ -89,17 +89,17 @@ async function pollCloud(){
 function connectionView(){
  if(!cloud.user||cloud.authExpired)return title('家庭共享','登录后，所有设备通过服务端数据库访问同一本家庭账本。')+
  `<section class="box"><p>需从账本服务的 HTTP 或 HTTPS 网址打开。当前账号可以创建家庭，或凭一次性邀请码加入。</p>
- <form class="stack" onsubmit="authenticate(event)"><label>用户名<input name="username" required pattern="[A-Za-z0-9_.-]{3,40}" autocomplete="username" placeholder="3–40 位字母、数字或 ._-"></label><label>密码<input name="password" type="password" required minlength="1" maxlength="128" autocomplete="current-password"></label>
+ <form class="stack" onsubmit="authenticate(event)"><label>用户名<input name="username" required pattern="[A-Za-z0-9_.\\-]{3,40}" autocomplete="username" placeholder="3–40 位字母、数字或 ._-"></label><label>密码<input name="password" type="password" required minlength="1" maxlength="128" autocomplete="current-password"></label>
  <label>邀请码（加入已有家庭时填写）<input name="invite" autocomplete="off"></label>
  <div class="actions"><button name="action" value="login" class="primary">登录</button><button name="action" value="register">注册并创建 / 加入家庭</button></div></form>
  ${cloud.pending?'<button onclick="exportBackup()">下载未同步副本</button>':''}<p class="error">${esc(cloud.error)}</p></section>`;
- return title('家庭共享',cloud.user.username+' · '+roleName(cloud.user.role))+`
+ return backTitle('家庭共享',cloud.user.username+' · '+roleName(cloud.user.role))+`
  <section class="box stack"><h2>同步状态</h2><p>${esc(cloud.message)}${cloud.error?' · '+esc(cloud.error):''}</p><small>每 10 秒检查增量更新，编辑中的表单暂停自动更新。家庭成员均可查看共享账本的全部交易，个人归属目前仅为分类。</small>
  ${cloud.pending||cloud.blocked?`<div class="notice"><p>未提交的修改仍保留在当前页面。可先下载备份，再选择处理方式。</p><div class="actions"><button onclick="exportBackup()">下载当前副本</button><button onclick="retryCloud()">重试保存</button><button onclick="acceptRemote()">采用服务器账本</button></div></div>`:''}
  <button onclick="manualRefresh()">刷新账本</button>
  ${cloud.user.role==='owner'?'<button onclick="importLocalBook()">导入此浏览器原有账本</button>':''}
  <button onclick="disconnectCloud()">退出登录</button></section>
- <section class="box spaced"><h2>家庭账号与权限</h2>${cloud.user.roster.map(u=>`<div class="setting-row"><span>${esc(u.username)}</span><span>${roleName(u.role)}</span>${cloud.user.role==='owner'&&u.role!=='owner'?`<button onclick="changeRole('${u.id}','${u.role==='editor'?'viewer':'editor'}')">设为${u.role==='editor'?'只读':'可编辑'}</button>`:''}</div>`).join('')}
+ <section class="box spaced"><h2>付款成员</h2>${familyMembers().map(m=>`<div class="setting-row"><strong>${esc(m)}</strong></div>`).join('')}<form class="actions spaced" onsubmit="addMember(event)"><input name="memberName" required maxlength="16" aria-label="新成员昵称" placeholder="成员昵称"><button>添加</button></form><small>昵称用于账目归属；需要独立登录的家人请使用下方邀请注册。</small></section><section class="box spaced"><h2>家庭账号与权限</h2>${cloud.user.roster.map(u=>`<div class="setting-row"><span>${esc(u.username)}</span><span>${roleName(u.role)}</span>${cloud.user.role==='owner'&&u.role!=='owner'?`<button onclick="changeRole('${u.id}','${u.role==='editor'?'viewer':'editor'}')">设为${u.role==='editor'?'只读':'可编辑'}</button>`:''}</div>`).join('')}
  ${cloud.user.role==='owner'?`<form class="actions spaced" onsubmit="createInvite(event)"><select name="role"><option value="editor">可编辑成员</option><option value="viewer">只读成员</option></select><button>生成邀请链接</button></form><div id="invitation">${invitationView()}</div>`:''}</section>`;
 }
 async function authenticate(event){

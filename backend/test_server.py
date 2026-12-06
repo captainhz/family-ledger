@@ -43,6 +43,9 @@ class BackendTest(unittest.TestCase):
                 except urllib.error.HTTPError as error:
                     return error.code, json.load(error)
             try:
+                with clients[0].open(origin + "/phone-ui.js?v=0.11.0") as asset:
+                    self.assertEqual(asset.status, 200)
+                    self.assertIn(b"function phoneHome", asset.read())
                 self.assertTrue(call(clients[0], "/api/setup-status")[1]["needsSetup"])
                 password = "Aa123456"
                 for weak in ("Aa12345", "aa123456", "AA123456", "Abcdefgh", "12345678"):

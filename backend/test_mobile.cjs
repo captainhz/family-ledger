@@ -3,7 +3,7 @@ const nodes={},storage=new Map();
 const context=vm.createContext({FormData:class {constructor(form){return Object.entries(form.testValues);}},assert,crypto,structuredClone,URL,console,location:{protocol:'file:'},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},confirm:()=>true,
  document:{body:{classList:{toggle(){}}},getElementById:id=>nodes[id]??={style:{},open:false,showModal(){this.open=true},close(){this.open=false}}},window:{addEventListener(){},scrollTo(){}},localStorage:{getItem:key=>storage.get(key),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 (async()=>{
- await vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
+ await vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
  (async()=>{
   assert.ok($('view').innerHTML.includes('type="password"'));
   assert.ok(!$('view').innerHTML.includes('本月支出'));
@@ -19,7 +19,7 @@ const context=vm.createContext({FormData:class {constructor(form){return Object.
   assert.equal(sent.path,'vision/test');assert.equal(sent.body.apiKey,'current-unsaved-key');assert.equal(buttons[0].disabled,false);
   assert.ok($('model-test-result').textContent.includes('HTTP 401'));assert.ok(!$('model-test-result').textContent.includes('current-unsaved-key'));api=oldApi;$('dialog').close();
   page='import';render();assert.ok($('view').innerHTML.includes('multiple'));assert.ok(!$('view').innerHTML.includes('共享设置'));
-  page='members';render();assert.ok($('view').innerHTML.includes('共享设置'));page='import';render();
+  page='members';render();assert.ok(!$('view').innerHTML.includes('共享设置'));assert.ok($('view').innerHTML.includes('家庭共享'));page='connection';render();assert.ok($('view').innerHTML.includes('同步状态'));page='import';render();
   for(const old of ['CSV','ZIP','默认付款账户','账单月份','字段映射'])assert.ok(!$('view').innerHTML.includes(old));
   const sample={imageIndex:0,name:'咖啡',date:'2026-12-04',paidAt:'10:00:00',cents:3800,type:'expense',source:'微信支付',category:'餐饮',subcategory:'饮料咖啡',confidence:.99,payment:'零钱',external:'order-1'};
   state.entries=[{...sample,id:'existing',member:'我',scope:'家庭',status:'posted',accountId:'wx',currency:'CNY'}];

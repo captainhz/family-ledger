@@ -3,7 +3,7 @@ const nodes={},storage=new Map();
 const context=vm.createContext({assert,crypto,structuredClone,URL,console,location:{protocol:'file:',href:'https://ledger.example/mobile.html',pathname:'/mobile.html',search:'',hash:'#join=test-invite-01234567890123456789'},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},confirm:()=>true,
  document:{body:{classList:{toggle(){}}},getElementById:id=>nodes[id]??={style:{},open:false,showModal(){this.open=true},close(){this.open=false}}},window:{addEventListener(){},scrollTo(){}},localStorage:{getItem:key=>storage.get(key),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
  FormData:class{constructor(data){this.data=data}get(k){return this.data.get(k)??''}has(k){return this.data.has(k)}[Symbol.iterator](){return this.data[Symbol.iterator]()}}});
-(async()=>{await vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
+(async()=>{await vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
  (async()=>{
   assert.equal(loginJoin,true);assert.equal(joinCode,'test-invite-01234567890123456789');
   let html=loginView();assert.ok(html.includes('邀请码注册'));assert.ok(html.includes('value="'+joinCode+'"'));assert.ok(html.includes('注册并加入家庭'));

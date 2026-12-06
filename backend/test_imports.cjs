@@ -5,7 +5,7 @@ const context=vm.createContext({assert,crypto,structuredClone,URL,AbortControlle
  window:{addEventListener(){},scrollTo(){}},document:{body:{classList:{toggle(){}}},getElementById:id=>nodes[id]??={style:{},open:false,showModal(){this.open=true},close(){this.open=false}}},
  localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
  FormData:class{constructor(values){this.values=values}get(key){return this.values.get(key)??''}has(key){return this.values.has(key)}}});
-vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','app.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
+vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js','app.js'].map(file=>fs.readFileSync(file,'utf8')).join('\n')+`
  assert.equal(Object.keys(mainPages).length,3);
  const cmb=parseBill('招商银行账单\\n交易日,记账日,交易摘要,人民币金额,卡号末四位\\n12/31,01/02,超市,368.00,1234',channels[0],'我','家庭',{}, {statementMonth:'2027-01'});
  assert.equal(cmb.entries[0].date,'2026-12-31');assert.equal(cmb.entries[0].postedDate,'2027-01-02');

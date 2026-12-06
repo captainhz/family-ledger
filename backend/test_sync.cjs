@@ -22,7 +22,7 @@ const ctx=vm.createContext({
  },
  FormData:class {constructor(data){this.data=data||new Map()}get(k){return this.data.get(k)??''}has(k){return this.data.has(k)}}
 });
-const source=['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n');
+const source=['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n');
 (async()=>{
  await vm.runInContext(source+`
  (async()=>{

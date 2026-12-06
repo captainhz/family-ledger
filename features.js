@@ -46,38 +46,19 @@ function childOptions(category,selected){
  if(selected&&!rows.some(({item:c})=>c.name===selected))rows.push({item:{name:selected,deleted:true}});
  return '<option value="">未细分</option>'+rows.map(({item:c})=>`<option value="${esc(c.name)}" ${c.name===selected?'selected':''}>${esc(c.name)}${c.deleted?'（已删除）':c.active?'':'（已停用）'}</option>`).join('');
 }
-function filters(annual=false){
- return yearBookPicker()+`<div class="filters">${annual?'':`<select aria-label="月份" onchange="selectBookMonth(this.value)">${Array.from({length:12},(_,i)=>{const value=String(i+1).padStart(2,'0');return `<option value="${value}" ${month.slice(5)===value?'selected':''}>${i+1} 月</option>`;}).join('')}</select>`}<select aria-label="付款成员" onchange="member=this.value;render()"><option value="">全部成员</option>${opt(familyMembers(),member)}</select>
- <details class="more-filters"><summary>筛选条件${paymentFilter||accountFilter||categoryFilter||scopeFilter?' · 已启用':''}</summary><div class="filters">
- <select aria-label="支付渠道" onchange="paymentFilter=this.value;render()"><option value="">全部渠道</option>${opt(paymentChannels,paymentFilter)}</select>
- <select aria-label="分类" onchange="categoryFilter=this.value;subcategoryFilter='';render()"><option value="">全部类别</option>${categoryOptions(categoryFilter)}</select>
- ${categoryFilter?`<select aria-label="子类" onchange="subcategoryFilter=this.value;render()"><option value="">全部子类</option>${childOptions(categoryFilter,subcategoryFilter).replace('<option value="">未细分</option>','')}</select>`:''}
- <select aria-label="归属" onchange="scopeFilter=this.value;render()"><option value="">全部归属</option>${opt(['家庭','个人'],scopeFilter)}</select>
- <button onclick="paymentFilter='';accountFilter='';categoryFilter='';subcategoryFilter='';scopeFilter='';member='';render()">重置筛选</button></div></details></div>`;
-}
+function filters(annual=false){return phoneFilters(annual);}
 function bookTabs(){
  return `<div class="book-tabs">${[['home','流水'],['stats','统计'],['annual','年度'],['review','待确认']].map(([id,label])=>`<button class="${page===id?'primary':'quiet'}" onclick="go('${id}')">${label}${id==='review'?' · '+pendingReviewCount():''}</button>`).join('')}</div>`;
 }
 function dailyList(rows){
  const dates=[...new Set(sort(rows).map(t=>t.date))];
  return dates.map(date=>{
-  const group=sort(rows.filter(t=>t.date===date));
-  const spend=group.filter(t=>t.status==='posted').reduce((n,t)=>n+(t.type==='expense'?t.cents:t.type==='refund'?-t.cents:0),0);
-  return `<div class="day-heading"><b>${esc(date)}</b><span>净支出 ${money(spend)}</span></div>${list(group)}`;
- }).join('')||'<p>本月暂无记录，可以记一笔或导入账单。</p>';
+  const group=sort(rows.filter(t=>t.date===date)),total=financialTotals(group.filter(t=>t.status==='posted'));
+  const weekday=new Date(date+'T12:00:00').toLocaleDateString('zh-CN',{weekday:'short'});
+  return `<section class="day-group"><div class="day-heading"><button onclick="edit(undefined,undefined,{day:'${date}'})" aria-label="在${date}记账">${Number(date.slice(8))} 日 <span>${esc(weekday)}</span></button><span>净支出 ${money(total.expense)}</span></div>${group.map(t=>row(t)).join('')}</section>`;
+ }).join('')||'<div class="empty"><p>本月暂无记录</p><button onclick="edit()">＋ 记一笔</button><button onclick="go(\'import\')">导入截图</button></div>';
 }
-function bookHome(){
- const entries=filtered().filter(t=>t.status==='posted');
- const income=entries.filter(t=>t.type==='income').reduce((n,t)=>n+t.cents,0);
- const spend=entries.reduce((n,t)=>n+(t.type==='expense'?t.cents:t.type==='refund'?-t.cents:0),0);
- const budget=state.budgets[month];
- const totalSpend=state.entries.filter(t=>t.status==='posted'&&t.date.startsWith(month)).reduce((n,t)=>n+(t.type==='expense'?t.cents:t.type==='refund'?-t.cents:0),0);
- return title('我们的小家','一起把每笔账记清楚。','<button class="primary" onclick="edit()">＋ 记一笔</button>')+bookTabs()+filters()+
- `<div class="cards"><div class="box dark">本月结余<div class="metric">${money(income-spend)}</div><small>已确认收入 − 净支出</small></div><div class="box">本月支出<div class="metric">${money(spend)}</div><small>退款已冲减</small></div><div class="box">本月收入<div class="metric positive">${money(income)}</div><small>转账不计收支</small></div></div>
- ${budget?`<div class="notice between"><span>月预算 ${money(budget)} · 剩余 ${money(budget-totalSpend)}</span><button onclick="go('stats')">查看</button></div>`:''}
- <section class="box spaced"><select aria-label="收支类型" onchange="flow=this.value;render()"><option value="">全部收支</option>${Object.entries(entryTypes).map(([k,v])=>`<option value="${k}" ${flow===k?'selected':''}>${v}</option>`).join('')}</select>
- ${dailyList(filtered().filter(t=>!flow||t.type===flow))}</section>`;
-}
+function bookHome(){return phoneHome();}
 function render(){
  const locked=!cloud.user||cloud.authExpired;
  document.body.classList.toggle('signed-out',locked);
@@ -85,8 +66,10 @@ function render(){
  if(['rules','recurring'].includes(page))page='members';
  if(page==='transactions')page='home';
  const active=page==='import'?'import':['members','accounts','categories','recurring','storage','connection','rules'].includes(page)?'members':'home';
- $('nav').innerHTML=Object.entries(mainPages).map(([id,[icon,label]])=>`<button class="${active===id?'active':''}" onclick="go('${id}')" ${active===id?'aria-current="page"':''}><span>${icon}</span>${label}</button>`).join('');
+ $('nav').innerHTML=Object.entries(mainPages).map(([id,[icon,label]])=>`<button class="${active===id?'active':''}" onclick="go('${id}')" ${active===id?'aria-current="page"':''}>${uiIcon({home:'book',import:'upload',members:'user'}[id])}${label}</button>`).join('');
  $('crumb').textContent=mainPages[active][1];
+ $('header-title').textContent=active==='home'?'我们的小家':mainPages[active][1];
+ $('header-add').style.display=active==='home'?'':'none';
  let html='';
  if(page==='home')html=bookHome();
  if(page==='stats')html=bookTabs()+analytics(true)+analysisDetails();
@@ -100,12 +83,9 @@ function render(){
 
  if(page==='storage')html=storageView();
  if(page==='connection')html=connectionView();
- $('view').innerHTML=(joinCode?'<div class="notice">此浏览器已登录账号。邀请链接请发给家人，用家人的手机打开并注册。若需换账号，请先在家庭共享中退出登录。</div>':'')+(page==='members'?cloudStatus():cloud.blocked?'<div class="notice" role="status">'+esc(cloud.error||'同步需要处理')+' <button onclick="go(\'connection\')">查看同步</button></div>':'')+html;
+ $('view').innerHTML=(joinCode?'<div class="notice">此浏览器已登录账号。邀请链接请发给家人，用家人的手机打开并注册。若需换账号，请先在家庭共享中退出登录。</div>':'')+(cloud.blocked?'<div class="notice" role="status">'+esc(cloud.error||'同步需要处理')+' <button onclick="go(\'connection\')">查看同步</button></div>':'')+html;
 }
-function myView(){
- return title('我的','管理家庭、账户和记账习惯。')+`<section class="box"><h2>家庭成员</h2>${familyMembers().map(m=>`<div class="between setting-row"><strong>${esc(m)}</strong><span class="pill">${cloud.user?.roster?.some(u=>u.username===m)?esc(roleName(cloud.user.roster.find(u=>u.username===m).role)):'付款成员'}</span></div>`).join('')}<form class="actions spaced" onsubmit="addMember(event)"><input name="memberName" required maxlength="16" aria-label="新成员昵称" placeholder="成员昵称"><button>添加</button></form></section>
- <div class="settings-grid spaced">${[["go('categories')",'分类管理','二级分类与自定义排序'],['recognitionSettings()','模型管理','接口地址、模型名称与 API Key'],["go('storage')",'数据与备份','导出、恢复与新建空账本'],["go('accounts')",'付款账户','信用卡、零钱和储值账户'],["go('connection')",'家庭共享','登录、同步与成员权限']].map(([action,name,sub])=>`<button class="box" onclick="${action}"><strong>${name} →</strong><small>${sub}</small></button>`).join('')}</div><p class="spaced">家庭共享入口管理登录账号与权限；这里的付款成员昵称用于账目归属。共享账本中的全部记录对已加入账号可见。</p>`;
-}
+function myView(){return phoneMy();}
 function backTitle(name,sub){return title(name,sub,'<button onclick="go(\'members\')">返回我的</button>');}
 function accountsView(){
  return backTitle('付款账户','渠道描述怎么付，账户记录从哪里扣款。')+`<section class="box">${state.accounts.map(a=>`<div class="setting-row"><div><strong>${esc(a.name)}</strong><small>${esc(a.type)} · ${esc(a.owner)}${a.card?' · 尾号 '+esc(a.card):''}${a.active?'':' · 已停用'}</small></div><button onclick="toggleAccount('${a.id}')">${a.active?'停用':'启用'}</button></div>`).join('')}
@@ -190,7 +170,7 @@ function edit(id,kind,draft){
  const value=(key,fallback='')=>Object.hasOwn(d,key)?d[key]:fallback;
  const similar=t?.status==='pending'?duplicateCandidates(t,state.entries):[];
  const name=value('merchant',t?.name||'');
- $('dialog').innerHTML=`<form class="stack" onsubmit="finishEdit(event,'${id||''}')"><div class="between edit-toolbar"><h2>${t?'核对账单':'记一笔'}</h2><div class="actions"><button type="button" onclick="$('dialog').close()">关闭</button><button class="primary">${t?.status==='pending'?'确认保存':'保存'}</button></div></div><div class="book-tabs entry-kind" role="group" aria-label="记账类型">${Object.entries(entryTypes).map(([k,v])=>`<button type="button" class="${kind===k?'primary':'quiet'}" aria-pressed="${kind===k}" onclick="changeEntryKind('${k}','${id||''}',this.form)">${v}</button>`).join('')}</div><input name="kind" type="hidden" value="${kind}"><label class="amount-input">${kind==='income'?'收入':'支出'}金额<input name="amount" inputmode="decimal" type="number" min=".01" max="999999999" step=".01" required value="${esc(value('amount',t?t.cents/100:''))}" placeholder="0.00"></label>${kind==='income'?`<label>收入分类<select name="category" onchange="this.form.elements.subcategory.value=''">${categoryOptions(category,kind)}</select></label><input type="hidden" name="subcategory" value="${esc(value('subcategory',t?.subcategory||''))}">`:`<div class="form-grid"><label>一级分类<select name="category" onchange="this.form.elements.subcategory.innerHTML=childOptions(this.value,'')">${categoryOptions(category,kind)}</select></label><label>二级分类<select name="subcategory">${childOptions(category,value('subcategory',t?.subcategory||''))}</select></label></div>`}<label>支付渠道<select name="paymentChannel">${paymentChannelOptions(value('paymentChannel',t?paymentChannel(t):''))}</select></label><label>日期<input name="day" type="date" required value="${esc(value('day',t?.date||today()))}"></label>${kind==='expense'?`<label>收款方 / 摘要<input name="merchant" maxlength="100" value="${esc(name)}" placeholder="可不填，默认使用分类名称"></label>`:''}<label>备注<input name="note" maxlength="300" value="${esc(value('note',t?.note||''))}" placeholder="选填"></label><details><summary>更多</summary><div class="stack spaced">${kind==='income'?`<label>收入来源<input name="merchant" maxlength="100" value="${esc(name)}" placeholder="选填，例如公司或付款人"></label>`:''}<label>${kind==='income'?'到账':'付款'}账户<select name="account"><option value="">不指定账户</option>${accountOptions(value('account',t?.accountId||defaultEntryAccount()))}</select></label><label>${kind==='income'?'收入':'付款'}成员<select name="payer">${opt(familyMembers(),value('payer',t?.member||defaultPayer()))}</select></label><label>时间<input name="paidAt" type="time" step="1" value="${esc(value('paidAt',t?.paidAt||''))}"></label><label>归属<select name="scope">${opt(['家庭','个人'],value('scope',t?.scope||'家庭'))}</select></label></div></details>${orderEvidenceView(t)}${t?.evidence?`<details><summary>查看原始截图</summary><img class="evidence" src="${t.evidence}" alt="账单截图"></details>`:''}${similar.length?`<section class="duplicate-box"><h3>相似交易，请确认</h3>${candidateCard(t)}${similar.map(candidateCard).join('')}<label>处理方式<select name="duplicate" required><option value="">请选择</option><option value="separate">保留两笔</option>${similar.map(x=>`<option value="${x.id}">合并至 ${esc(x.name)} · ${esc(x.date)}</option>`).join('')}</select></label></section>`:''}${t&&(t.currency||'CNY')!=='CNY'?`<label>原币 ${esc(t.currency)} ${t.cents/100}，换算人民币金额<input name="converted" type="number" min=".01" step=".01" required></label>`:''}<div class="actions">${t?`<button type="button" onclick="removeEntry('${t.id}')">删除</button>`:''}</div></form>`;
+ $('dialog').innerHTML=`<form class="stack" onsubmit="finishEdit(event,'${id||''}')"><div class="between edit-toolbar"><h2>${t?'核对账单':'记一笔'}</h2><div class="actions"><button type="button" onclick="$('dialog').close()">关闭</button><button class="primary">${t?.status==='pending'?'确认保存':'保存'}</button></div></div><div class="book-tabs entry-kind" role="group" aria-label="记账类型">${Object.entries(entryTypes).map(([k,v])=>`<button type="button" class="${kind===k?'primary':'quiet'}" aria-pressed="${kind===k}" onclick="changeEntryKind('${k}','${id||''}',this.form)">${v}</button>`).join('')}</div><input name="kind" type="hidden" value="${kind}"><label class="amount-input">${kind==='income'?'收入':'支出'}金额<input name="amount" inputmode="decimal" type="number" min=".01" max="999999999" step=".01" required value="${esc(value('amount',t?t.cents/100:''))}" placeholder="0.00"></label>${kind==='income'?`<label>收入分类<select name="category" onchange="this.form.elements.subcategory.value=''">${categoryOptions(category,kind)}</select></label><input type="hidden" name="subcategory" value="${esc(value('subcategory',t?.subcategory||''))}">`:`<div class="form-grid"><label>一级分类<select name="category" onchange="this.form.elements.subcategory.innerHTML=childOptions(this.value,'')">${categoryOptions(category,kind)}</select></label><label>二级分类<select name="subcategory">${childOptions(category,value('subcategory',t?.subcategory||''))}</select></label></div>`}<label>支付渠道<select name="paymentChannel">${paymentChannelOptions(value('paymentChannel',t?paymentChannel(t):''))}</select></label><label>日期<input name="day" type="date" required value="${esc(value('day',t?.date||today()))}"></label>${kind==='expense'?`<label>收款方 / 摘要<input name="merchant" maxlength="100" value="${esc(name)}" placeholder="可不填，默认使用分类名称"></label>`:''}<label>备注<input name="note" maxlength="300" value="${esc(value('note',t?.note||''))}" placeholder="选填"></label><details><summary>更多</summary><div class="stack spaced">${kind==='income'?`<label>收入来源<input name="merchant" maxlength="100" value="${esc(name)}" placeholder="选填，例如公司或付款人"></label>`:''}<label>${kind==='income'?'到账':'付款'}账户<select name="account"><option value="">不指定账户</option>${accountOptions(value('account',t?.accountId||defaultEntryAccount()))}</select></label><label>${kind==='income'?'收入':'付款'}成员<select name="payer">${opt(familyMembers(),value('payer',t?.member||defaultPayer()))}</select></label><label>时间<input name="paidAt" type="time" step="1" value="${esc(value('paidAt',t?.paidAt||''))}"></label><label>归属<select name="scope">${opt(['家庭','个人'],value('scope',t?.scope||'家庭'))}</select></label></div></details>${orderEvidenceView(t)}${t?.evidence?`<details><summary>查看原始截图</summary><img class="evidence" src="${t.evidence}" alt="账单截图"></details>`:''}${similar.length?`<section class="duplicate-box"><h3>相似交易，请确认</h3><div class="duplicate-comparison">${candidateCard(t)}${similar.map(candidateCard).join('')}</div><label>处理方式<select name="duplicate" required><option value="">请选择</option><option value="separate">保留两笔</option>${similar.map(x=>`<option value="${x.id}">合并至 ${esc(x.name)} · ${esc(x.date)}</option>`).join('')}</select></label></section>`:''}${t&&(t.currency||'CNY')!=='CNY'?`<label>原币 ${esc(t.currency)} ${t.cents/100}，换算人民币金额<input name="converted" type="number" min=".01" step=".01" required></label>`:''}<div class="actions">${t?`<button type="button" onclick="removeEntry('${t.id}')">删除</button>`:''}</div></form>`;
  if(!$('dialog').open)$('dialog').showModal();
 }
 function changeEntryKind(kind,id,form){
@@ -216,13 +196,13 @@ function editSpecial(id){
  <label class="checkbox"><input type="checkbox" name="refundUnlinked" ${t?.refundUnlinked?'checked':''}>退款原消费不在本账本，作为独立退款确认</label></div>
  ${t&&(t.currency||'CNY')!=='CNY'?`<label>原币 ${esc(t.currency)} ${t.cents/100}，换算人民币金额<input name="converted" type="number" min=".01" step=".01" required></label>`:''}
  ${t?.reviewReasons?.some(r=>r.includes('分期'))?`<label>分期处理<select name="installment" required><option value="">请选择</option><option value="expense">本次确认消费本金 / 费用</option><option value="transfer">仅偿还已记账本金，作为资金转移</option></select></label>`:''}
- 
+
  <label>备注<input name="note" maxlength="300" value="${esc(t?.note)}"></label>
  ${orderEvidenceView(t)}${t?.evidence?`<details><summary>查看原始截屏</summary><a href="${t.evidence}" target="_blank" rel="noopener"><img class="evidence" src="${t.evidence}" alt="账单原始截屏"></a></details>`:''}
  ${t?.ocrText?`<details><summary>查看识别原文</summary><p class="ocr-text">${esc(t.ocrText)}</p></details>`:''}
  ${t?`<small>${esc(paymentChannel(t))} · ${esc(t.external||'无交易单号')}<br>${esc(t.reason||'')}${t.linked?.length?' · 关联来源 '+esc([...new Set(t.linked.map(l=>paymentChannel({...t,...l})).filter(Boolean))].join('、')):''}</small>`:''}
- 
- ${similar.length?`<section class="duplicate-box"><h3>有 ${similar.length} 笔相似交易，请核对</h3>${candidateCard(t)}${similar.map(candidateCard).join('')}<label>处理方式<select name="duplicate" required><option value="">请选择</option><option value="separate">保留两笔独立交易</option>${similar.map(x=>`<option value="${x.id}">合并至 ${esc(paymentChannel(x))} · ${esc(x.date)} · ${esc(x.name)}</option>`).join('')}</select></label></section>`:''}
+
+ ${similar.length?`<section class="duplicate-box"><h3>有 ${similar.length} 笔相似交易，请核对</h3><div class="duplicate-comparison">${candidateCard(t)}${similar.map(candidateCard).join('')}</div><label>处理方式<select name="duplicate" required><option value="">请选择</option><option value="separate">保留两笔独立交易</option>${similar.map(x=>`<option value="${x.id}">合并至 ${esc(paymentChannel(x))} · ${esc(x.date)} · ${esc(x.name)}</option>`).join('')}</select></label></section>`:''}
  <div class="actions">${t?`<button type="button" onclick="removeEntry('${t.id}')">删除</button>`:''}</div></form>`;
  $('dialog').showModal();
 }

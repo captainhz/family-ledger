@@ -13,17 +13,17 @@ source = Path(__file__).resolve().parent.parent
 root = Path('/opt/family-ledger')
 current = root / 'current'
 previous = current.resolve(strict=True)
-release = root / 'releases' / 'v0.10.1'
+release = root / 'releases' / 'v0.11.0'
 if release.exists():
     raise SystemExit('Version already exists; review before replacing a release.')
 database = Path('/var/lib/family-ledger/ledger.sqlite3')
-backup = Path('/var/backups/family-ledger') / ('before-v0.10.1-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.sqlite3')
+backup = Path('/var/backups/family-ledger') / ('before-v0.11.0-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.sqlite3')
 with sqlite3.connect(database) as src, sqlite3.connect(backup) as dst:
     src.backup(dst)
 os.chmod(backup, 0o600)
 release.mkdir(parents=True)
 release.chmod(0o755)
-for name in ('index.html','mobile.html','style.css','app.js','ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js'):
+for name in ('index.html','mobile.html','style.css','app.js','ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js'):
     shutil.copy2(source / name, release / name)
 (release / 'backend').mkdir()
 for name in ('server.py','store.py','files.py','vision.py'):
@@ -41,7 +41,7 @@ try:
         try:
             with urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=2) as response:
                 data = json.load(response)
-                if data.get('version') == '0.10.1':
+                if data.get('version') == '0.11.0':
                     break
         except OSError:
             pass
@@ -53,7 +53,7 @@ except Exception:
     os.replace(next_link, current)
     subprocess.run(['systemctl', 'restart', 'family-ledger'], check=True)
     raise
-print('DEPLOYED v0.10.1; previous=' + str(previous) + '; backup=' + str(backup))
+print('DEPLOYED v0.11.0; previous=' + str(previous) + '; backup=' + str(backup))
 
 # Run only after the new service has passed health checks.
 for name in ('backup.py', 'retention.py'):

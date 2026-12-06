@@ -294,7 +294,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, db):
         path, method = urlsplit(self.path).path, self.command
         if path == "/api/health" and method == "GET":
-            return {"ok": True, "database": "sqlite", "version": "0.10.1"}, None
+            return {"ok": True, "database": "sqlite", "version": "0.11.0"}, None
         if path == "/api/setup-status" and method == "GET":
             return {"needsSetup": db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None}, None
         if path in ("/api/register", "/api/login") and method == "POST":
@@ -500,7 +500,7 @@ class Handler(BaseHTTPRequestHandler):
     def static(self):
         # Explicit whitelist prevents database files and server code from being served.
         assets = {"": "index.html", "index.html": "index.html", "mobile.html": "mobile.html",
-                  "style.css": "style.css", "mobile.js": "mobile.js", "ledger.js": "ledger.js", "features.js": "features.js",
+                  "phone-ui.js": "phone-ui.js", "style.css": "style.css", "mobile.js": "mobile.js", "ledger.js": "ledger.js", "features.js": "features.js",
                   "app.js": "app.js", "sync.js": "sync.js", "adapters.js": "adapters.js", "reconcile.js": "reconcile.js", "orders.js": "orders.js", "annual.js": "annual.js"}
         name = self.path.split("?", 1)[0].lstrip("/")
         if name not in assets:

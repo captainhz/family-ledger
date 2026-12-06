@@ -3,7 +3,7 @@ const nodes={},storage=new Map();
 const context=vm.createContext({assert,crypto,structuredClone,URL,console,location:{protocol:'file:'},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},confirm:()=>true,
  document:{body:{classList:{toggle(){}}},getElementById:id=>nodes[id]??={style:{},open:false,showModal(){this.open=true},close(){this.open=false}}},window:{addEventListener(){},scrollTo(){}},localStorage:{getItem:key=>storage.get(key),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
  FormData:class{constructor(data){this.data=data}get(k){return this.data.get(k)??''}has(k){return this.data.has(k)}[Symbol.iterator](){return this.data[Symbol.iterator]()}}});
-vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
+vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
  cloud.user={username:'我',role:'owner',roster:[]};cloud.ready=true;page='review';
  const base={member:'我',scope:'家庭',date:'2026-12-05',cents:1200,type:'expense',status:'pending',source:'截图',category:'餐饮',subcategory:'饮料咖啡',currency:'CNY'};
  state.taxonomy=[{name:'餐饮',active:true,children:[{name:'饮料咖啡',active:true}]}];
