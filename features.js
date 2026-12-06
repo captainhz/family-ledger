@@ -104,8 +104,7 @@ function render(){
 }
 function myView(){
  return title('我的','管理家庭、账户和记账习惯。')+`<section class="box"><h2>家庭成员</h2>${familyMembers().map(m=>`<div class="between setting-row"><strong>${esc(m)}</strong><span class="pill">${cloud.user?.roster?.some(u=>u.username===m)?esc(roleName(cloud.user.roster.find(u=>u.username===m).role)):'付款成员'}</span></div>`).join('')}<form class="actions spaced" onsubmit="addMember(event)"><input name="memberName" required maxlength="16" aria-label="新成员昵称" placeholder="成员昵称"><button>添加</button></form></section>
- <div class="settings-grid spaced">${[['connection','家庭共享','登录、同步与成员权限'],['accounts','付款账户','信用卡、零钱和储值账户'],['categories','分类管理','二级分类与自定义排序'],['storage','数据与备份','导出、恢复与新建空账本']].map(([id,name,sub])=>`<button class="box" onclick="go('${id}')"><strong>${name} →</strong><small>${sub}</small></button>`).join('')}
- <button class="box" onclick="recognitionSettings()"><strong>多模态模型设置 →</strong><small>接口地址、模型名称与 API Key</small></button></div><p class="spaced">家庭共享入口管理登录账号与权限；这里的付款成员昵称用于账目归属。共享账本中的全部记录对已加入账号可见。</p>`;
+ <div class="settings-grid spaced">${[["go('categories')",'分类管理','二级分类与自定义排序'],['recognitionSettings()','模型管理','接口地址、模型名称与 API Key'],["go('storage')",'数据与备份','导出、恢复与新建空账本'],["go('accounts')",'付款账户','信用卡、零钱和储值账户'],["go('connection')",'家庭共享','登录、同步与成员权限']].map(([action,name,sub])=>`<button class="box" onclick="${action}"><strong>${name} →</strong><small>${sub}</small></button>`).join('')}</div><p class="spaced">家庭共享入口管理登录账号与权限；这里的付款成员昵称用于账目归属。共享账本中的全部记录对已加入账号可见。</p>`;
 }
 function backTitle(name,sub){return title(name,sub,'<button onclick="go(\'members\')">返回我的</button>');}
 function accountsView(){
