@@ -1,0 +1,29 @@
+name: Code checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Frontend regression checks
+        run: |
+          for file in backend/test_*.cjs; do
+            node "$file"
+          done
+      - name: Backend regression checks
+        run: |
+          python3 backend/test_store.py
+          python3 backend/test_vision.py
+          python3 backend/test_orders.py
+          python3 backend/test_retention.py
+          python3 backend/test_server.py
