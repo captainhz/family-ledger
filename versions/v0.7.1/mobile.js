@@ -1,0 +1,92 @@
+/* Phone-only login and screenshot import. Provider secrets stay on the server. */
+const kimiPreset={endpoint:'https://api.moonshot.cn/v1/chat/completions',model:'kimi-k3.1-pro'};
+let modelConfig={...kimiPreset,hasKey:false,canConfigure:false};
+let shots=[],shotResults=null,shotBusy=false,shotMessage='',shotError='',shotLoading=false;
+let loginJoin=false;
+function loginView(){
+ const setup=cloud.needsSetup&&!loginJoin;
+ return `<section class="login-screen"><div class="login-brand">¥</div><h1>家庭记账</h1><p>把每一笔，记在一起。</p><section class="box login-card"><h2>${setup?'设置家庭登录账号':loginJoin?'加入家庭':'欢迎回来'}</h2><p>${setup?'首次使用，设置一次，以后用这个账号登录。':loginJoin?'填写账号、密码和家人发给你的邀请码。':'输入你的用户名和密码。'}</p><form class="stack" onsubmit="authenticate(event)"><label>用户名<input name="username" required pattern="[A-Za-z0-9_.-]{3,40}" maxlength="40" autocomplete="username" autocapitalize="none" placeholder="输入用户名"></label><label>密码<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="${setup||loginJoin?'new-password':'current-password'}" placeholder="${setup?'设置至少 10 位密码':'输入密码'}"></label>${loginJoin?'<label>家庭邀请码<input name="invite" required autocomplete="off" placeholder="输入家人给你的邀请码"></label>':''}<button class="primary" name="action" value="${setup||loginJoin?'register':'login'}">${setup?'设置并登录':loginJoin?'加入并登录':'登录'}</button><p class="error" role="alert">${esc(cloud.error)}</p></form></section>${!cloud.needsSetup?`<button class="text-button" onclick="loginJoin=!loginJoin;cloud.error='';render()">${loginJoin?'返回登录':'使用家庭邀请码加入'}</button>`:''}</section>`;
+}
+async function refreshModelConfig(){
+ try{modelConfig={...kimiPreset,...await api('vision/config')};}catch{modelConfig={...kimiPreset,hasKey:false,canConfigure:false};}
+}
+async function recognitionSettings(){
+ if(!cloud.user||cloud.authExpired){render();return;}
+ await refreshModelConfig();
+ const d=$('dialog'),can=modelConfig.canConfigure;
+ const preset=modelConfig.endpoint===kimiPreset.endpoint&&modelConfig.model===kimiPreset.model;
+ d.innerHTML=`<form class="stack" onsubmit="saveRecognition(event)"><div class="between"><h2>模型设置</h2><button type="button" onclick="$('dialog').close()">关闭</button></div><div class="notice"><strong>${preset?'Kimi K3.1 Pro · 已预置':esc(modelConfig.model)}</strong><small>${preset?'国内官方接口、图片识别与账单提取参数均已设置，只需填写 API Key。':'使用已保存的模型配置。'}</small></div><label>${preset?'Kimi API Key':'API Key'}<input name="apiKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1000" ${modelConfig.hasKey?'':'required'} placeholder="${modelConfig.hasKey?'已保存，留空保持原密钥':'粘贴你的 Kimi API Key'}" ${can?'':'disabled'}></label><small>密钥仅保存在服务器。识别截图会使用该 Key 的 API 额度。</small><a href="https://platform.kimi.com/console/api-keys" target="_blank" rel="noopener">获取 Kimi API Key ↗</a><details ${preset?'':'open'}><summary>高级设置</summary><div class="stack spaced"><label>接口地址<input name="endpoint" type="url" required value="${esc(modelConfig.endpoint)}" ${can?'':'disabled'}></label><label>模型名称<input name="model" required maxlength="100" value="${esc(modelConfig.model)}" ${can?'':'disabled'}></label><small>使用 Kimi 无需修改。更换服务地址时需重新填写密钥。</small></div></details><p class="error" id="model-error" role="alert"></p>${can?'<button class="primary">保存配置</button>':'<p>请让家庭所有者配置模型。</p>'}</form>`;
+ if(!d.open)d.showModal();
+}
+async function saveRecognition(event){
+ event.preventDefault();const form=event.target,button=form.querySelector('button.primary');
+ button.disabled=true;
+ try{await api('vision/config','PUT',Object.fromEntries(new FormData(form)));await refreshModelConfig();$('dialog').close();render();toast('模型配置已保存');}
+ catch(e){$('model-error').textContent=e.message;}
+ finally{button.disabled=false;}
+}
+function importView(){
+ const results=shotResults?.transactions||[];
+ const unread=shotResults?.unreadableImages||[];
+ return `<div class="head"><div><h1>导入截图</h1><p>微信、支付宝、信用卡截图都可以。</p></div><button class="quiet" onclick="recognitionSettings()">模型设置</button></div><section class="box screenshot-upload"><label class="upload-target"><span class="upload-symbol">＋</span><strong>${shots.length?'继续添加截图':'选择手机截图'}</strong><span>每次最多 15 张，可从相册多选</span><input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple aria-label="选择手机截图，最多十五张" ${shotBusy||shotLoading?'disabled':''} onchange="selectScreenshots(this.files);this.value=''" ></label>${shots.length?`<div class="between spaced"><span>已选择 ${shots.length} / 15 张</span><button class="text-button" ${shotBusy?'disabled':''} onclick="clearScreenshots()">清空</button></div><div class="shot-grid">${shots.map((s,i)=>`<div class="shot"><img src="${s.data}" alt="截图 ${i+1}"><span>${i+1}</span><button aria-label="移除第${i+1}张截图" ${shotBusy?'disabled':''} onclick="removeScreenshot(${i})">×</button></div>`).join('')}</div>`:''}<p class="muted spaced">${modelConfig.hasKey?'图片将通过后台发送至你配置的 '+esc(modelConfig.model)+' 模型。':'已预置 Kimi，先在“模型设置”中填入 API Key 即可。'}</p><button class="primary full-width" onclick="recognizeScreenshots()" ${!shots.length||shotBusy||shotLoading||!modelConfig.hasKey?'disabled':''}>${shotBusy?'正在识别，请稍候…':shotLoading?'正在准备图片…':'开始识别'+(shots.length?' · '+shots.length+' 张':'')}</button><p class="error spaced" role="alert">${esc(shotError)}</p><p role="status">${esc(shotMessage)}</p></section>${shotResults?`<section class="box spaced"><div class="between"><h2>识别结果 · ${results.length} 笔</h2></div>${unread.length?`<p class="notice">第 ${unread.map(i=>i+1).join('、')} 张没有读出交易，可换清晰截图后重试。</p>`:''}<p>可以直接修改识别错误。疑似重复和不确定的账目，保存后进入“待确认”。</p>${results.map((t,i)=>`<div class="recognized-entry"><div class="between"><strong>第 ${t.imageIndex+1} 张${t.type==='transfer'?' · 资金转移':''}</strong><button class="text-button" onclick="removeRecognized(${i})">移除</button></div><div class="stack"><label>收款方 / 商户<input aria-label="第${i+1}笔收款方" maxlength="100" value="${esc(t.name)}" oninput="updateRecognized(${i},'name',this.value)"></label><div class="form-grid"><label>金额（${t.currency==='CNY'?'元':esc(t.currency)}）<input type="number" inputmode="decimal" min="0.01" max="999999999" step="0.01" value="${t.cents?(t.cents/100).toFixed(2):''}" oninput="updateRecognized(${i},'cents',this.value)"></label><label>交易类型<select onchange="updateRecognized(${i},'type',this.value)">${Object.entries(types).map(([k,v])=>`<option value="${k}" ${t.type===k?'selected':''}>${v}</option>`).join('')}</select></label></div><div class="form-grid"><label>付款日期<input type="date" value="${esc(t.date)}" onchange="updateRecognized(${i},'date',this.value)"></label><label>付款时间<input type="time" step="1" value="${esc(t.paidAt)}" onchange="updateRecognized(${i},'paidAt',this.value)"></label></div><small>${t.confidence<.9?'识别不确定 · 将进入待确认':'识别完成 · 保存时检查重复'}${!t.paidAt?' · 原图未读出付款时间':''}</small></div></div>`).join('')}<button class="primary full-width" ${!results.length||shotBusy?'disabled':''} onclick="saveScreenshots()">保存识别结果</button></section>`:''}`;
+}
+async function compressScreenshot(file,maxDimension=1800,maxBytes=600000){
+ const image=new Image(),url=URL.createObjectURL(file);
+ try{
+  await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('这张图片无法读取，请使用 JPG、PNG 或 WebP 截图'));image.src=url;});
+  let scale=Math.min(1,maxDimension/Math.max(image.naturalWidth,image.naturalHeight)),data='';
+  const canvas=document.createElement('canvas');
+  for(let attempt=0;attempt<5;attempt++){
+   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   data=canvas.toDataURL('image/jpeg',.82-attempt*.08);if(data.length<=maxBytes)return data;scale*=.85;
+  }
+  throw Error('图片太大，请裁剪交易详情后重新选择');
+ }finally{URL.revokeObjectURL(url);}
+}
+async function selectScreenshots(files){
+ if(shotBusy||shotLoading)return;
+ const selected=Array.from(files||[]);if(!selected.length)return;
+ if(shots.length+selected.length>15){toast('每次最多 15 张，请减少选择数量。');return;}
+ if(selected.some(f=>!f.type.startsWith('image/')||f.size>20*1024*1024)){toast('请选择每张不超过 20 MB 的截图。');return;}
+ shotLoading=true;shotError='';render();
+ try{
+  const prepared=[];for(const file of selected)prepared.push({name:file.name,data:await compressScreenshot(file),evidence:await compressScreenshot(file,480,60000)});
+  shots.push(...prepared);shotResults=null;shotMessage='';
+ }catch(e){shotError=e.message;}
+ finally{shotLoading=false;render();}
+}
+function clearScreenshots(){if(shotBusy||shotLoading)return;shots=[];shotResults=null;shotError='';shotMessage='';render();}
+function removeScreenshot(index){if(shotBusy)return;shots.splice(index,1);shotResults=null;shotMessage='';shotError='';render();}
+function removeRecognized(index){shotResults.transactions.splice(index,1);render();}
+function updateRecognized(index,key,value){
+ const t=shotResults.transactions[index];
+ if(key==='datetime'){[t.date,t.paidAt]=value.split('T');t.paidAt=t.paidAt||'';}
+ else if(key==='cents'){const number=Number(value);t.cents=Number.isFinite(number)?Math.round(number*100):0;}
+ else t[key]=value;
+ t.confidence=Math.min(t.confidence,.8);
+}
+async function recognizeScreenshots(){
+ if(shotBusy||shotLoading||!shots.length)return;
+ if(shots.length>15){toast('每次最多 15 张。');return;}
+ shotBusy=true;shotError='';shotMessage='后台正在提取交易信息，通常需要几十秒。';shotResults=null;render();
+ try{shotResults=await api('vision/extract','POST',{images:shots.map(s=>s.data)});shotMessage='识别完成，请检查下面的结果。';}
+ catch(e){shotError=e.message;shotMessage='截图已保留，可以调整模型设置后重试。';}
+ finally{shotBusy=false;render();}
+}
+function saveScreenshots(){
+ if(!shotResults?.transactions.length)return;
+ if(cloud.loading||cloud.blocked||cloud.inflight){toast('请等待同步完成后再保存。');return;}
+ const raw=shotResults.transactions;
+ if(raw.some(t=>!t.name.trim()||!/^\d{4}-\d{2}-\d{2}$/.test(t.date)||!t.cents||t.cents<0||t.cents>99999999900)){toast('请补齐每笔的收款方、付款日期和有效金额。');return;}
+ const batch=crypto.randomUUID();
+ const items=reconcile(raw.map(t=>attachAccount({...t,member:state.members.includes(cloud.user.username)?cloud.user.username:state.members[0],scope:'家庭',type:t.type,category:t.type==='transfer'?'资金转移':t.category,subcategory:'',reviewReasons:t.confidence<.9?['模型识别不确定，请核对字段与分类']:[],status:t.confidence>=.9&&['expense','income'].includes(t.type)&&t.currency==='CNY'?'posted':'pending',evidence:shots[t.imageIndex].evidence,adapter:'multimodal-v1',batch})),state.entries);
+ // Even matching source IDs require a person to check screenshot duplicates.
+ const entries=items.map(t=>({...t,status:t.match?'pending':t.status,duplicateReview:!!t.match||t.duplicateReview,reason:t.match?'相同交易单号，请确认是否为重复截图':t.reason,external:'',rawFields:{交易单号:t.external||''},match:undefined}));
+ const added=entries.length;
+ const batches=[...state.batches,{id:batch,source:'手机截图',member:entries[0].member,added,duplicates:0,date:today(),fileName:shots.length+' 张截图',adapter:'multimodal-v1',total:added}];
+ if(save({...state,entries:[...state.entries,...entries],batches})){
+  const pending=entries.filter(t=>t.status==='pending').length;
+  shots=[];shotResults=null;shotMessage='';shotError='';page=pending?'review':'home';render();toast(`已保存 ${added} 笔${pending?'，'+pending+' 笔待确认':''}`);
+ }
+}

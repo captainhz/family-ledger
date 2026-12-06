@@ -1,0 +1,34 @@
+# Personal ledger data and local backups
+**/backend/data/
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.sqlite-journal
+**/*.sqlite3-journal
+**/*.db-journal
+backup/
+backups/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Deployment records may contain server addresses or credentials
+腾讯云部署记录*.md
+versions/**/腾讯云部署记录*.md
+
+# Generated deployment packages
+deploy/*.tar.gz
+deploy/*.zip
+
+# Runtime and build artifacts
+__pycache__/
+*.py[cod]
+node_modules/
+*.log
+.DS_Store

@@ -1,0 +1,29 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const nodes={},storage=new Map();
+const context=vm.createContext({assert,crypto,structuredClone,URL,console,location:{protocol:'file:'},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},confirm:()=>true,
+ document:{body:{classList:{toggle(){}}},getElementById:id=>nodes[id]??={style:{},open:false,showModal(){this.open=true},close(){this.open=false}}},window:{addEventListener(){},scrollTo(){}},localStorage:{getItem:key=>storage.get(key),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
+(async()=>{
+ await vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','sync.js','mobile.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
+ (async()=>{
+  assert.ok($('view').innerHTML.includes('type="password"'));
+  assert.ok(!$('view').innerHTML.includes('本月支出'));
+  await selectScreenshots(Array.from({length:16},()=>({})));
+  assert.equal(shots.length,0);assert.ok($('toast').textContent.includes('15'));
+  cloud.user={username:'我',role:'owner',roster:[]};cloud.loading=false;cloud.ready=true;
+  refreshModelConfig=async()=>{modelConfig={...kimiPreset,hasKey:false,canConfigure:true};};
+  await recognitionSettings();assert.ok($('dialog').innerHTML.includes('Kimi API Key'));assert.ok($('dialog').innerHTML.includes(kimiPreset.endpoint));assert.ok(!$('dialog').innerHTML.includes('<details open'));$('dialog').close();
+  page='import';render();assert.ok($('view').innerHTML.includes('multiple'));
+  for(const old of ['CSV','ZIP','默认付款账户','账单月份','字段映射'])assert.ok(!$('view').innerHTML.includes(old));
+  const sample={imageIndex:0,name:'咖啡',date:'2026-12-04',paidAt:'10:00:00',cents:3800,type:'expense',source:'微信支付',category:'餐饮',confidence:.99,payment:'零钱',external:'order-1'};
+  state.entries=[{...sample,id:'existing',member:'我',scope:'家庭',status:'posted',accountId:'wx',currency:'CNY'}];
+  save=next=>{state=structuredClone(next);return true;};
+  shots=[{data:'image',evidence:'thumb'}];shotResults={transactions:[{...sample}],unreadableImages:[]};
+  saveScreenshots();assert.equal(state.entries.length,2);const pending=state.entries[1];
+  assert.equal(pending.status,'pending');assert.equal(pending.duplicateReview,true);assert.equal(pending.external,'');assert.equal(pending.evidence,'thumb');
+  assert.equal(page,'review');
+  shots=[{data:'image',evidence:'thumb'}];shotResults={transactions:[{...sample,name:'另一笔',date:''}],unreadableImages:[]};
+  saveScreenshots();assert.equal(state.entries.length,2);assert.ok($('toast').textContent.includes('补齐'));
+ })()
+ `,context);
+ console.log('PASS · 登录屏、15张限制、简化导入、重复强制确认、缺失日期拦截');
+})().catch(e=>{console.error(e);process.exitCode=1;});

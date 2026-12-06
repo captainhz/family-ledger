@@ -1,0 +1,150 @@
+const cloud={user:null,revision:0,pending:null,inflight:false,blocked:false,loading:false,message:'本机账本',timer:null,error:''};
+function cloudStatus(){
+ return '<div class="sync-status" role="status">'+esc(cloud.message)+(cloud.error?' · '+esc(cloud.error):'')+' <button class="quiet" onclick="go(\'connection\')">共享设置</button></div>';
+}
+async function api(path,method='GET',body){
+ const response=await fetch('/api/'+path,{method,credentials:'same-origin',headers:{...(body?{'Content-Type':'application/json'}:{}),...(cloud.user?{'X-CSRF-Token':cloud.user.csrf}:{})},body:body?JSON.stringify(body):undefined});
+ let data;try{data=await response.json();}catch{throw Error('当前页面未连接账本服务，请从服务网址打开。');}
+ if(!response.ok){if(response.status===401&&cloud.user)cloud.authExpired=true;const error=Error(data.error||'服务请求失败');error.status=response.status;throw error;}
+ return data;
+}
+function outboxKey(){return 'family-ledger-outbox-'+cloud.user.householdId;}
+function queueCloudSave(next){
+ if(cloud.loading||cloud.blocked){toast('请先在共享设置中处理同步状态。');return false;}
+ if(cloud.user.role==='viewer'){toast('当前为只读成员。');return false;}
+ try{localStorage.setItem(outboxKey(),JSON.stringify({revision:cloud.revision,data:next}));}
+ catch{toast('本机空间不足，无法保存待同步副本。');return false;}
+ state=structuredClone(next);
+ cloud.pending=structuredClone(next);
+ cloud.message='正在保存到数据库…';cloud.error='';
+ flushCloud();
+ return true;
+}
+async function flushCloud(){
+ if(cloud.inflight||!cloud.pending||cloud.blocked)return;
+ cloud.inflight=true;
+ const snapshot=cloud.pending;cloud.pending=null;
+ try{
+  const result=await api('ledger','PUT',{revision:cloud.revision,data:snapshot});
+  cloud.revision=result.revision;
+  if(cloud.pending)localStorage.setItem(outboxKey(),JSON.stringify({revision:cloud.revision,data:cloud.pending}));
+  else localStorage.removeItem(outboxKey());
+  cloud.message='已同步 · 版本 '+cloud.revision;
+ }catch(e){
+  // Keep the newest local edit. Conflict recovery never silently replaces either copy.
+  cloud.pending=cloud.pending||snapshot;
+  cloud.blocked=true;cloud.error=e.message;
+  cloud.message=e.status===409?'发现同步冲突':'同步未完成';
+ }finally{
+  cloud.inflight=false;
+  if(!cloud.blocked&&cloud.pending)flushCloud();
+  render();
+ }
+}
+async function connectSession(){
+ cloud.loading=true;cloud.error='';cloud.message='正在连接…';
+ try{
+  const user=await api('me');
+  const remote=await api('ledger');
+  cloud.user=user;cloud.authExpired=false;cloud.revision=remote.revision;
+  // A new server book starts empty. Local data is imported only by an explicit action.
+  state=remote.data?validateBackup({format:'family-ledger',version:2,data:remote.data}):upgradeState({entries:[],members:[user.username],rules:{},batches:[]});
+  cloud.pending=null;cloud.blocked=false;preview=null;
+  const outbox=localStorage.getItem(outboxKey());
+  if(outbox){
+   const saved=JSON.parse(outbox);
+   state=validateBackup({format:'family-ledger',version:2,data:saved.data});
+   cloud.pending=structuredClone(state);cloud.blocked=true;
+   cloud.error='发现上次未确认同步的副本，请先下载备份，再采用服务器账本。';
+  }
+  member='';accountFilter='';categoryFilter='';subcategoryFilter='';scopeFilter='';
+  importMember=state.members[0];importAccount='';
+  cloud.message=cloud.pending?'发现待恢复副本':'家庭共享 · '+user.username+' · '+roleName(user.role);
+  clearInterval(cloud.timer);cloud.timer=setInterval(pollCloud,10000);
+ }catch(e){cloud.error=e.status===401?'请登录或创建家庭':e.message;cloud.message='尚未连接共享账本';}
+ finally{cloud.loading=false;render();}
+}
+function roleName(role){return {owner:'所有者',editor:'可编辑',viewer:'只读'}[role]||role;}
+async function pollCloud(){
+ if(!cloud.user||cloud.loading||cloud.inflight||cloud.pending||cloud.blocked||$('dialog').open)return;
+ cloud.loading=true;
+ try{
+  const user=await api('me'), remote=await api('ledger');
+  cloud.user=user;
+  if(remote.revision!==cloud.revision){
+   state=remote.data?validateBackup({format:'family-ledger',version:2,data:remote.data}):state;
+   cloud.revision=remote.revision;preview=null;
+   cloud.message='已同步 · 版本 '+cloud.revision;render();
+  }
+ }catch(e){cloud.error=e.message;cloud.message='连接中断';}
+ finally{cloud.loading=false;}
+}
+function connectionView(){
+ if(!cloud.user||cloud.authExpired)return title('家庭共享','登录后，所有设备通过服务端数据库访问同一本家庭账本。')+
+ `<section class="box"><p>需从账本服务的 HTTP 或 HTTPS 网址打开。当前账号可以创建家庭，或凭一次性邀请码加入。</p>
+ <form class="stack" onsubmit="authenticate(event)"><label>用户名<input name="username" required pattern="[A-Za-z0-9_.-]{3,40}" autocomplete="username" placeholder="3–40 位字母、数字或 ._-"></label><label>密码<input name="password" type="password" required minlength="10" maxlength="128" autocomplete="current-password"></label>
+ <label>邀请码（加入已有家庭时填写）<input name="invite" autocomplete="off"></label>
+ <div class="actions"><button name="action" value="login" class="primary">登录</button><button name="action" value="register">注册并创建 / 加入家庭</button></div></form>
+ ${cloud.pending?'<button onclick="exportBackup()">下载未同步副本</button>':''}<p class="error">${esc(cloud.error)}</p></section>`;
+ return title('家庭共享',cloud.user.username+' · '+roleName(cloud.user.role))+`
+ <section class="box stack"><h2>同步状态</h2><p>${esc(cloud.message)}${cloud.error?' · '+esc(cloud.error):''}</p><small>每 10 秒检查更新，编辑中的表单暂停自动更新。家庭成员均可查看共享账本的全部交易，个人归属目前仅为分类。</small>
+ ${cloud.pending||cloud.blocked?`<div class="notice"><p>未提交的修改仍保留在当前页面。可先下载备份，再选择处理方式。</p><div class="actions"><button onclick="exportBackup()">下载当前副本</button><button onclick="retryCloud()">重试保存</button><button onclick="acceptRemote()">采用服务器账本</button></div></div>`:''}
+ <button onclick="manualRefresh()">刷新账本</button>
+ ${cloud.user.role==='owner'?'<button onclick="importLocalBook()">导入此浏览器原有账本</button>':''}
+ <button onclick="disconnectCloud()">退出登录</button></section>
+ <section class="box spaced"><h2>家庭账号与权限</h2>${cloud.user.roster.map(u=>`<div class="setting-row"><span>${esc(u.username)}</span><span>${roleName(u.role)}</span>${cloud.user.role==='owner'&&u.role!=='owner'?`<button onclick="changeRole('${u.id}','${u.role==='editor'?'viewer':'editor'}')">设为${u.role==='editor'?'只读':'可编辑'}</button>`:''}</div>`).join('')}
+ ${cloud.user.role==='owner'?`<form class="actions spaced" onsubmit="createInvite(event)"><select name="role"><option value="editor">可编辑成员</option><option value="viewer">只读成员</option></select><button>生成一次性邀请</button></form><p id="invitation" class="ocr-text"></p>`:''}</section>`;
+}
+async function authenticate(event){
+ event.preventDefault();
+ const form=event.target, action=event.submitter.value;
+ const body=Object.fromEntries(new FormData(form));
+ const button=event.submitter;button.disabled=true;
+ try{await api(action,'POST',body);form.reset();await connectSession();}
+ catch(e){cloud.error=e.message;render();}
+ finally{button.disabled=false;}
+}
+async function manualRefresh(){
+ if(cloud.inflight||cloud.pending||cloud.blocked){toast('请先处理尚未同步的修改。');return;}
+ await connectSession();
+}
+async function retryCloud(){
+ if(cloud.inflight)return;
+ if(cloud.blocked&&(cloud.error.includes('冲突')||cloud.error.includes('副本'))){toast('请先下载当前副本，再采用服务器账本。可在最新账本中补录修改。');return;}
+ cloud.blocked=false;cloud.error='';flushCloud();
+}
+async function acceptRemote(){
+ if(cloud.inflight){toast('请等待本次保存结束。');return;}
+ if(!confirm('采用服务器账本会替换当前未同步修改。确认已下载需要保留的副本？'))return;
+ localStorage.removeItem(outboxKey());
+ await connectSession();
+}
+async function disconnectCloud(){
+ if(cloud.inflight||cloud.pending){toast('退出前请先保存修改，或下载副本后采用服务器账本。');return;}
+ try{
+  await api('logout','POST');clearInterval(cloud.timer);
+  cloud.user=null;cloud.authExpired=false;cloud.blocked=false;cloud.error='';cloud.message='本机账本';
+  state=upgradeState(JSON.parse(localStorage.getItem(key))||initial());
+  page='home';render();
+ }catch(e){toast(e.message);}
+}
+function importLocalBook(){
+ if(cloud.inflight||cloud.pending||cloud.blocked){toast('请先处理同步状态。');return;}
+ try{
+  const local=JSON.parse(localStorage.getItem(key));
+  if(!local){toast('此浏览器没有旧账本。');return;}
+  if(!confirm('将用此浏览器原有的 '+local.entries.length+' 笔账目替换家庭共享账本。请确认已备份共享数据。'))return;
+  const next=validateBackup({format:'family-ledger',version:2,data:upgradeState(local)});
+  if(save(next)){render();}
+ }catch(e){toast('导入失败 · '+e.message);}
+}
+async function createInvite(event){
+ event.preventDefault();
+ try{const result=await api('invites','POST',{role:new FormData(event.target).get('role')});$('invitation').textContent='邀请码 '+result.code+'，24 小时内有效，仅可使用一次。';}
+ catch(e){toast(e.message);}
+}
+async function changeRole(userId,role){
+ try{await api('members/role','POST',{userId,role});cloud.user=await api('me');render();}
+ catch(e){toast(e.message);}
+}
+window.addEventListener('beforeunload',event=>{if(cloud.pending||cloud.inflight){event.preventDefault();event.returnValue='';}});

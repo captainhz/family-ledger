@@ -1,0 +1,485 @@
+"""Family ledger API and static frontend. Python 3.9+, standard library only."""
+from datetime import date
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import time
+from http.cookies import SimpleCookie
+from urllib.parse import urlsplit, parse_qs
+import store
+import vision
+from files import parse_file
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = Path(__file__).resolve().parent.parent
+DB_PATH = Path(os.environ.get("LEDGER_DB", ROOT / "backend" / "data" / "ledger.sqlite3"))
+PUBLIC_ORIGIN = os.environ.get("LEDGER_ORIGIN", "http://localhost:8080").rstrip("/")
+SECURE = PUBLIC_ORIGIN.startswith("https://")
+MAX_BODY = 12 * 1024 * 1024
+
+
+def connect():
+    db = sqlite3.connect(DB_PATH, timeout=15)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys=ON")
+    return db
+
+
+def init_db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with connect() as db:
+        db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS users(
+          id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL,
+          salt TEXT NOT NULL, password_hash TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS households(
+          id TEXT PRIMARY KEY, name TEXT NOT NULL, data TEXT,
+          revision INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS memberships(
+          user_id TEXT PRIMARY KEY REFERENCES users(id),
+          household_id TEXT NOT NULL REFERENCES households(id),
+          role TEXT NOT NULL CHECK(role IN ('owner','editor','viewer')));
+        CREATE TABLE IF NOT EXISTS sessions(
+          digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
+          csrf TEXT NOT NULL, expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS invites(
+          digest TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
+          role TEXT NOT NULL CHECK(role IN ('editor','viewer')), expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS audit(
+          id INTEGER PRIMARY KEY, household_id TEXT NOT NULL,
+          user_id TEXT NOT NULL, action TEXT NOT NULL, revision INTEGER, created INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS attempts(
+          key TEXT PRIMARY KEY, count INTEGER NOT NULL, started INTEGER NOT NULL);
+        """)
+
+        db.execute("""CREATE TABLE IF NOT EXISTS vision_config(
+          household_id TEXT PRIMARY KEY REFERENCES households(id),
+          endpoint TEXT NOT NULL, model TEXT NOT NULL, api_key TEXT NOT NULL)""")
+        db.execute("CREATE TABLE IF NOT EXISTS vision_test_attempts(household_id TEXT PRIMARY KEY, started INTEGER NOT NULL)")
+        store.init_store(db)
+        store.migrate(db)
+
+
+class APIError(Exception):
+    def __init__(self, status, message):
+        self.status, self.message = status, message
+
+
+def password_hash(password, salt):
+    return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def check_state(data):
+    if not isinstance(data, dict):
+        raise APIError(400, "账本格式错误")
+    for field in ("entries", "accounts", "taxonomy", "members", "batches", "recurring"):
+        if not isinstance(data.get(field), list):
+            raise APIError(400, "账本缺少 " + field)
+    if not data["members"] or not all(isinstance(m, str) and len(m) <= 100 for m in data["members"]):
+        raise APIError(400, "成员格式错误")
+    for field in ("rules", "budgets"):
+        if not isinstance(data.get(field), dict):
+            raise APIError(400, "规则或预算格式错误")
+    for field in ("accountAliases", "merchantAliases"):
+        aliases = data.get(field, {})
+        if not isinstance(aliases, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in aliases.items()):
+            raise APIError(400, "别名映射无效")
+    ids = set()
+    for entry in data["entries"]:
+        if not isinstance(entry, dict):
+            raise APIError(400, "交易格式错误")
+        identifier = entry.get("id", "")
+        if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", identifier) or identifier in ids:
+            raise APIError(400, "交易标识无效或重复")
+        ids.add(identifier)
+        if type(entry.get("cents")) is not int or not 0 < entry["cents"] <= 99999999900:
+            raise APIError(400, "交易金额无效")
+        if entry.get("type") not in ("expense", "income", "refund", "transfer", "unknown") or entry.get("status") not in ("posted", "pending"):
+            raise APIError(400, "交易状态无效")
+        if not all(isinstance(entry.get(k), str) for k in ("name", "date", "category", "source")):
+            raise APIError(400, "交易字段无效")
+        try:
+            date.fromisoformat(entry["date"])
+        except ValueError:
+            raise APIError(400, "交易日期无效")
+        if entry.get("evidence") and not re.fullmatch(r"data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+", str(entry["evidence"])):
+            raise APIError(400, "图片格式无效")
+        if entry.get("linked") and (not isinstance(entry["linked"], list) or not all(isinstance(x, dict) and isinstance(x.get("source"), str) for x in entry["linked"])):
+            raise APIError(400, "来源关联无效")
+        if entry.get("member") not in data["members"]:
+            raise APIError(400, "交易成员不存在")
+    for field in ("accounts", "batches", "recurring"):
+        seen = set()
+        for item in data[field]:
+            if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", item["id"]) or item["id"] in seen:
+                raise APIError(400, "记录标识无效或重复")
+            seen.add(item["id"])
+    if not all(isinstance(a.get("name"), str) and isinstance(a.get("type"), str) and a.get("owner") in data["members"] and type(a.get("active")) is bool for a in data["accounts"]):
+        raise APIError(400, "账户格式无效")
+    if not all(isinstance(c, dict) and isinstance(c.get("name"), str) and type(c.get("active")) is bool and isinstance(c.get("children"), list) and all(isinstance(x, dict) and isinstance(x.get("name"), str) and type(x.get("active")) is bool for x in c["children"]) for c in data["taxonomy"]):
+        raise APIError(400, "分类格式无效")
+    if not any(c["name"] == "资金转移" and c["active"] for c in data["taxonomy"]):
+        raise APIError(400, "缺少资金转移类别")
+    if not all(isinstance(r, dict) and isinstance(r.get("category"), str) and isinstance(r.get("subcategory", ""), str) or isinstance(r, str) for r in data["rules"].values()):
+        raise APIError(400, "分类规则无效")
+    if not all(isinstance(key, str) and re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", key) and type(value) is int and 0 <= value <= 99999999900 for key, value in data["budgets"].items()):
+        raise APIError(400, "预算无效")
+    if not all(isinstance(r.get("name"), str) and isinstance(r.get("category"), str) and r.get("member") in data["members"] and type(r.get("active")) is bool and type(r.get("cents")) is int and r["cents"] > 0 and type(r.get("day")) is int and 1 <= r["day"] <= 31 for r in data["recurring"]):
+        raise APIError(400, "固定支出格式无效")
+    if not all(isinstance(b.get("source"), str) for b in data["batches"]):
+        raise APIError(400, "批次格式无效")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def response(self, status, data, cookie=None):
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body(self):
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise APIError(400, "请求长度错误")
+        if not 0 < size <= MAX_BODY:
+            raise APIError(413, "请求内容过大或为空")
+        try:
+            body = json.loads(self.rfile.read(size))
+        except (ValueError, UnicodeDecodeError):
+            raise APIError(400, "JSON 格式错误")
+        if not isinstance(body, dict):
+            raise APIError(400, "请求格式错误")
+        return body
+
+    def auth(self, db, mutation=False):
+        cookies = SimpleCookie()
+        try:
+            cookies.load(self.headers.get("Cookie", ""))
+            token = cookies["ledger_session"].value
+        except (KeyError, ValueError):
+            raise APIError(401, "请登录")
+        user = db.execute("""
+          SELECT u.id,u.username,m.household_id,m.role,s.csrf
+          FROM sessions s JOIN users u ON u.id=s.user_id
+          JOIN memberships m ON m.user_id=u.id
+          WHERE s.digest=? AND s.expires>?
+        """, (digest(token), int(time.time()))).fetchone()
+        if not user:
+            raise APIError(401, "登录已过期")
+        if mutation and not hmac.compare_digest(self.headers.get("X-CSRF-Token", ""), user["csrf"]):
+            raise APIError(403, "请刷新登录状态后重试")
+        return user
+
+    def issue_session(self, db, user_id):
+        token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(24)
+        db.execute("DELETE FROM sessions WHERE expires<=?", (int(time.time()),))
+        db.execute("INSERT INTO sessions VALUES(?,?,?,?)", (digest(token), user_id, csrf, int(time.time()) + 7 * 86400))
+        cookie = "ledger_session=" + token + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800"
+        if SECURE:
+            cookie += "; Secure"
+        return cookie
+
+    def rate_limit(self, db):
+        # Persist failures across restarts and apply across login names from the same address.
+        key = self.client_address[0]
+        if os.environ.get("LEDGER_TRUST_PROXY") == "1" and key in ("127.0.0.1", "::1"):
+            try:
+                key = str(ipaddress.ip_address(self.headers.get("X-Real-IP", "")))
+            except ValueError:
+                raise APIError(400, "客户端地址无效")
+        now = int(time.time())
+        row = db.execute("SELECT * FROM attempts WHERE key=?", (key,)).fetchone()
+        if row and now - row["started"] < 900 and row["count"] >= 30:
+            raise APIError(429, "尝试次数过多，请稍后再试")
+        if not row or now - row["started"] >= 900:
+            db.execute("INSERT OR REPLACE INTO attempts VALUES(?,?,?)", (key, 1, now))
+        else:
+            db.execute("UPDATE attempts SET count=count+1 WHERE key=?", (key,))
+
+    def do_GET(self):
+        if self.path.startswith("/api/"):
+            self.handle_api()
+        else:
+            self.static()
+
+    def do_POST(self):
+        self.handle_api()
+
+    def do_PATCH(self):
+        self.handle_api()
+
+    def do_PUT(self):
+        self.handle_api()
+
+    def handle_api(self):
+        try:
+            if self.command != "GET" and self.headers.get("Origin") != PUBLIC_ORIGIN:
+                raise APIError(403, "请求来源不匹配")
+            with connect() as db:
+                if self.path in ("/api/register", "/api/login") and self.command == "POST":
+                    self.rate_limit(db)
+                    db.commit()
+                result, cookie = self.route(db)
+            self.response(200, result, cookie)
+        except APIError as error:
+            self.response(error.status, {"error": error.message})
+        except sqlite3.IntegrityError:
+            self.response(409, {"error": "用户名已存在，或数据发生冲突"})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except Exception:
+            self.response(500, {"error": "服务器处理失败，请稍后重试"})
+
+    def route(self, db):
+        path, method = urlsplit(self.path).path, self.command
+        if path == "/api/health" and method == "GET":
+            return {"ok": True, "database": "sqlite", "version": "0.7.5"}, None
+        if path == "/api/setup-status" and method == "GET":
+            return {"needsSetup": db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None}, None
+        if path in ("/api/register", "/api/login") and method == "POST":
+            body = self.body()
+            username, password = body.get("username"), body.get("password")
+            if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{3,40}", username):
+                raise APIError(400, "用户名需为 3–40 位字母、数字或 ._-")
+            if not isinstance(password, str) or not 10 <= len(password) <= 128:
+                raise APIError(400, "密码长度需为 10–128 位")
+            if path == "/api/register":
+                user_id, salt = secrets.token_hex(16), secrets.token_hex(16)
+                hashed = password_hash(password, salt)
+                db.execute("BEGIN IMMEDIATE")
+                code = body.get("invite", "")
+                if code:
+                    if not isinstance(code, str):
+                        raise APIError(400, "邀请格式错误")
+                    invitation = db.execute("SELECT * FROM invites WHERE digest=? AND expires>?", (digest(code), int(time.time()))).fetchone()
+                    if not invitation:
+                        raise APIError(400, "邀请码无效或已使用")
+                    household_id, role = invitation["household_id"], invitation["role"]
+                    db.execute("DELETE FROM invites WHERE digest=?", (digest(code),))
+                else:
+                    household_id, role = secrets.token_hex(16), "owner"
+                    db.execute("INSERT INTO households(id,name) VALUES(?,?)", (household_id, username + "的家庭"))
+                db.execute("INSERT INTO users VALUES(?,?,?,?)", (user_id, username, salt, hashed))
+                db.execute("INSERT INTO memberships VALUES(?,?,?)", (user_id, household_id, role))
+            else:
+                user = db.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+                salt = user["salt"] if user else "00" * 16
+                hashed = password_hash(password, salt)
+                if not user or not hmac.compare_digest(hashed, user["password_hash"]):
+                    raise APIError(401, "用户名或密码错误")
+                user_id = user["id"]
+            return {"ok": True}, self.issue_session(db, user_id)
+        user = self.auth(db, method != "GET")
+        household_id = user["household_id"]
+        if path == "/api/me" and method == "GET":
+            roster = [dict(row) for row in db.execute(
+                "SELECT u.id,u.username,m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.household_id=?", (household_id,))]
+            return {"username": user["username"], "userId": user["id"], "role": user["role"], "householdId": household_id, "csrf": user["csrf"], "roster": roster}, None
+        if path == "/api/logout" and method == "POST":
+            db.execute("DELETE FROM sessions WHERE user_id=? AND csrf=?", (user["id"], user["csrf"]))
+            return {"ok": True}, "ledger_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+        if path == "/api/vision/config" and method in ("GET", "PUT"):
+            config = db.execute("SELECT * FROM vision_config WHERE household_id=?", (household_id,)).fetchone()
+            if method == "GET":
+                return {"endpoint": config["endpoint"] if config else vision.KIMI_ENDPOINT, "model": config["model"] if config else vision.KIMI_MODEL, "hasKey": bool(config and config["api_key"]), "canConfigure": user["role"] == "owner"}, None
+            if user["role"] != "owner":
+                raise APIError(403, "仅家庭所有者可以配置模型")
+            try:
+                endpoint, model, key = vision.validate_config(self.body(), config)
+            except vision.VisionError as error:
+                raise APIError(400, str(error))
+            db.execute("INSERT OR REPLACE INTO vision_config VALUES(?,?,?,?)", (household_id, endpoint, model, key))
+            return {"ok": True}, None
+        if path == "/api/vision/test" and method == "POST":
+            if user["role"] != "owner":
+                raise APIError(403, "仅家庭所有者可以测试模型配置")
+            config = db.execute("SELECT * FROM vision_config WHERE household_id=?", (household_id,)).fetchone()
+            try:
+                endpoint, model, key = vision.validate_config(self.body(), config)
+            except vision.VisionError as error:
+                raise APIError(400, str(error))
+            now = int(time.time())
+            db.execute("BEGIN IMMEDIATE")
+            recent = db.execute("SELECT started FROM vision_test_attempts WHERE household_id=?", (household_id,)).fetchone()
+            if recent and now - recent["started"] < 10:
+                raise APIError(429, "请等待 10 秒后再测试连接")
+            db.execute("INSERT OR REPLACE INTO vision_test_attempts VALUES(?,?)", (household_id, now))
+            db.commit()
+            return vision.test_connection({"endpoint": endpoint, "model": model, "api_key": key}), None
+        if path == "/api/vision/extract" and method == "POST":
+            if user["role"] == "viewer":
+                raise APIError(403, "只读成员不能导入截图")
+            config = db.execute("SELECT * FROM vision_config WHERE household_id=?", (household_id,)).fetchone()
+            if not config:
+                raise APIError(400, "请先在模型设置中配置多模态大模型")
+            # Serialize calls per household; release the DB transaction before external requests.
+            now = int(time.time())
+            db.execute("CREATE TABLE IF NOT EXISTS vision_jobs(household_id TEXT PRIMARY KEY, expires INTEGER NOT NULL)")
+            db.execute("BEGIN IMMEDIATE")
+            job = db.execute("SELECT expires FROM vision_jobs WHERE household_id=?", (household_id,)).fetchone()
+            if job and job["expires"] > now:
+                raise APIError(429, "家庭正在识别截图，请等待完成后重试")
+            try:
+                images = vision.validate_images(self.body())
+            except vision.VisionError as error:
+                raise APIError(400, str(error))
+            db.execute("INSERT OR REPLACE INTO vision_jobs VALUES(?,?)", (household_id, now + 100))
+            db.commit()
+            try:
+                ledger = store.state_from_records(db, household_id) or {}
+                taxonomy = {c["name"]: [child["name"] for child in c.get("children", []) if child.get("active") and not child.get("deleted")]
+                            for c in ledger.get("taxonomy", []) if c.get("active") and not c.get("deleted")}
+                if not taxonomy:
+                    taxonomy = {name: [] for name in ["餐饮", "日用购物", "交通", "居住", "教育", "医疗", "娱乐", "工资"]}
+                taxonomy.setdefault("其他", [])
+                taxonomy.setdefault("资金转移", [])
+                result = vision.request_model(dict(config), images, taxonomy)
+                return vision.normalize_result(result, len(images), taxonomy), None
+            except vision.VisionError as error:
+                raise APIError(502, str(error))
+            finally:
+                db.execute("DELETE FROM vision_jobs WHERE household_id=?", (household_id,))
+                db.commit()
+        if path == "/api/files/parse" and method == "POST":
+            try:
+                return parse_file(self.body()), None
+            except Exception as error:
+                if isinstance(error, APIError):
+                    raise
+                raise APIError(400, "文件读取失败，请检查格式、密码及大小")
+        if path == "/api/ledger" and method == "GET":
+            db.execute("BEGIN")
+            row = db.execute("SELECT data,revision FROM households WHERE id=?", (household_id,)).fetchone()
+            query = parse_qs(urlsplit(self.path).query)
+            if "since" in query:
+                try:
+                    since = int(query["since"][0])
+                    if since < 0 or since > row["revision"]:
+                        raise ValueError()
+                except ValueError:
+                    raise APIError(400, "同步版本无效")
+                changes = db.execute("SELECT DISTINCT collection,record_id FROM ledger_changes WHERE household_id=? AND revision>?", (household_id, since)).fetchall()
+                result = []
+                for change in changes:
+                    record = db.execute("SELECT data FROM ledger_records WHERE household_id=? AND collection=? AND id=?", (household_id, change["collection"], change["record_id"])).fetchone()
+                    result.append({"collection": change["collection"], "id": change["record_id"], "after": json.loads(record["data"]) if record else None})
+                return {"revision": row["revision"], "changes": result}, None
+            return {"revision": row["revision"], "data": store.state_from_records(db, household_id)}, None
+        if path == "/api/ledger" and method in ("PUT", "PATCH"):
+            body = self.body()
+            db.execute("BEGIN IMMEDIATE")
+            user = self.auth(db, True)
+            if user["role"] == "viewer":
+                raise APIError(403, "只读成员无法修改账本")
+            row = db.execute("SELECT data,revision FROM households WHERE id=?", (household_id,)).fetchone()
+            current = store.state_from_records(db, household_id) or {}
+            request_id = body.get("requestId")
+            payload_hash = digest(store.encoded(body))
+            if method == "PATCH":
+                if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", request_id):
+                    raise APIError(400, "请求标识无效")
+                previous = db.execute("SELECT * FROM sync_requests WHERE household_id=? AND user_id=? AND request_id=?", (household_id, user["id"], request_id)).fetchone()
+                if previous:
+                    if previous["payload_hash"] != payload_hash:
+                        raise APIError(409, "请求标识已用于其他修改")
+                    return json.loads(previous["result"]), None
+                operations = body.get("operations")
+                if not isinstance(operations, list) or len(operations) > 20000 or not all(isinstance(op, dict) for op in operations):
+                    raise APIError(400, "修改列表无效")
+                try:
+                    data = store.merge_records(current, operations)
+                    data = store.deduplicate(data)
+                except store.Conflict as error:
+                    raise APIError(409, str(error))
+                except (ValueError, KeyError, TypeError):
+                    raise APIError(400, "修改内容无效")
+            else:
+                if type(body.get("revision")) is not int or body["revision"] != row["revision"]:
+                    raise APIError(409, "其他成员已更新账本，请先处理同步冲突")
+                data = body.get("data")
+            check_state(data)
+            try:
+                store.persist(db, household_id, data, row["revision"] + 1)
+            except ValueError as error:
+                raise APIError(400, str(error))
+            db.execute("INSERT INTO audit(household_id,user_id,action,revision,created) VALUES(?,?,?,?,?)",
+                       (household_id, user["id"], "patch" if method == "PATCH" else "save", row["revision"] + 1, int(time.time())))
+            result = {"revision": row["revision"] + 1, "data": data}
+            if method == "PATCH":
+                db.execute("INSERT INTO sync_requests VALUES(?,?,?,?,?)",
+                           (household_id, user["id"], request_id, payload_hash, store.encoded(result)))
+            return result, None
+        if path == "/api/invites" and method == "POST":
+            if user["role"] != "owner":
+                raise APIError(403, "仅所有者可以邀请")
+            role = self.body().get("role")
+            if role not in ("editor", "viewer"):
+                raise APIError(400, "邀请角色无效")
+            code = secrets.token_urlsafe(24)
+            db.execute("INSERT INTO invites VALUES(?,?,?,?)", (digest(code), household_id, role, int(time.time()) + 86400))
+            return {"code": code, "expiresIn": 86400}, None
+        if path == "/api/members/role" and method == "POST":
+            if user["role"] != "owner":
+                raise APIError(403, "仅所有者可以修改权限")
+            body = self.body()
+            if body.get("role") not in ("editor", "viewer"):
+                raise APIError(400, "请选择可编辑或只读")
+            updated = db.execute("UPDATE memberships SET role=? WHERE user_id=? AND household_id=? AND role!='owner'",
+                                 (body["role"], body.get("userId"), household_id))
+            if not updated.rowcount:
+                raise APIError(404, "成员不存在或为所有者")
+            return {"ok": True}, None
+        raise APIError(404, "接口不存在")
+
+    def static(self):
+        # Explicit whitelist prevents database files and server code from being served.
+        assets = {"": "index.html", "index.html": "index.html", "mobile.html": "mobile.html",
+                  "style.css": "style.css", "mobile.js": "mobile.js", "ledger.js": "ledger.js", "features.js": "features.js",
+                  "app.js": "app.js", "sync.js": "sync.js", "adapters.js": "adapters.js", "reconcile.js": "reconcile.js"}
+        name = self.path.split("?", 1)[0].lstrip("/")
+        if name not in assets:
+            self.response(404, {"error": "文件不存在"})
+            return
+        file = ROOT / assets[name]
+        content = file.read_bytes()
+        mime = {".html": "text/html", ".css": "text/css", ".js": "application/javascript"}[file.suffix]
+        self.send_response(200)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+
+if __name__ == "__main__":
+    init_db()
+    port = int(os.environ.get("PORT", "8080"))
+    host = os.environ.get("LEDGER_HOST", "127.0.0.1")
+    print("家庭记账服务 · " + PUBLIC_ORIGIN, flush=True)
+    ThreadingHTTPServer((host, port), Handler).serve_forever()
