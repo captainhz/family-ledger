@@ -94,7 +94,8 @@ function connectionView(){
  <div class="actions"><button name="action" value="login" class="primary">登录</button><button name="action" value="register">注册并创建 / 加入家庭</button></div></form>
  ${cloud.pending?'<button onclick="exportBackup()">下载未同步副本</button>':''}<p class="error">${esc(cloud.error)}</p></section>`;
  return backTitle('家庭共享',cloud.user.username+' · '+roleName(cloud.user.role))+`
- <section class="box stack"><h2>同步状态</h2><p>${esc(cloud.message)}${cloud.error?' · '+esc(cloud.error):''}</p><small>每 10 秒检查增量更新，编辑中的表单暂停自动更新。家庭成员均可查看共享账本的全部交易，个人归属目前仅为分类。</small>
+ <section class="box spaced"><div class="between"><div><h2>${esc(familyName())}</h2><small>家庭名称</small></div>${cloud.user.role!=='viewer'?'<button onclick="editFamilyName()">编辑名称</button>':''}</div></section>
+ <section class="box stack spaced"><h2>同步状态</h2><p>${esc(cloud.message)}${cloud.error?' · '+esc(cloud.error):''}</p><small>每 10 秒检查增量更新，编辑中的表单暂停自动更新。家庭成员均可查看共享账本的全部交易，个人归属目前仅为分类。</small>
  ${cloud.pending||cloud.blocked?`<div class="notice"><p>未提交的修改仍保留在当前页面。可先下载备份，再选择处理方式。</p><div class="actions"><button onclick="exportBackup()">下载当前副本</button><button onclick="retryCloud()">重试保存</button><button onclick="acceptRemote()">采用服务器账本</button></div></div>`:''}
  <button onclick="manualRefresh()">刷新账本</button>
  ${cloud.user.role==='owner'?'<button onclick="importLocalBook()">导入此浏览器原有账本</button>':''}

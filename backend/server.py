@@ -117,6 +117,12 @@ def check_state(data):
         aliases = data.get(field, {})
         if not isinstance(aliases, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in aliases.items()):
             raise APIError(400, "别名映射无效")
+    preferences = data.get("preferences", {})
+    if not isinstance(preferences, dict):
+        raise APIError(400, "家庭设置无效")
+    family_name = preferences.get("familyName")
+    if "familyName" in preferences and (not isinstance(family_name, str) or not family_name.strip() or len(family_name.encode("utf-16-le")) // 2 > 20 or re.search(r"[\x00-\x1f\x7f]", family_name)):
+        raise APIError(400, "家庭名称须为 1–20 个字符")
     ids = set()
     for entry in data["entries"]:
         if not isinstance(entry, dict):
@@ -294,7 +300,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, db):
         path, method = urlsplit(self.path).path, self.command
         if path == "/api/health" and method == "GET":
-            return {"ok": True, "database": "sqlite", "version": "0.12.0"}, None
+            return {"ok": True, "database": "sqlite", "version": "0.12.1"}, None
         if path == "/api/setup-status" and method == "GET":
             return {"needsSetup": db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None}, None
         if path in ("/api/register", "/api/login") and method == "POST":

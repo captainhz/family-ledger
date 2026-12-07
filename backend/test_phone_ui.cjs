@@ -15,6 +15,14 @@ vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.
  member=flow='';const before=JSON.stringify(state);openPhoneFilters();assert.ok($('dialog').innerHTML.includes('二级分类'));assert.ok($('dialog').innerHTML.indexOf('>应用<')<$('dialog').innerHTML.indexOf('name="channel"'));
  applyPhoneFilters({preventDefault(){},target:{channel:'微信',category:'餐饮',subcategory:'买菜',flow:'expense',scope:'家庭'}});assert.equal(paymentFilter,'微信');assert.equal(flow,'expense');assert.equal(JSON.stringify(state),before);resetPhoneFilters();assert.equal(flow,'');
  html=myView().split('class="settings-list"')[1];const labels=['分类管理','模型管理','数据与备份','付款账户','家庭共享'];assert.deepEqual([...labels].sort((a,b)=>html.indexOf(a)-html.indexOf(b)),labels);assert.ok(!html.includes('memberName'));assert.ok(connectionView().includes('memberName'));
+ const originalSave=save;save=next=>{state=structuredClone(next);return true;};
+ state.preferences={accountId:'wx'};assert.equal(familyName(),'我们的小家');editFamilyName();assert.ok($('dialog').innerHTML.includes('编辑家庭名称'));
+ const rename=name=>saveFamilyName({preventDefault(){},target:{elements:{familyName:{value:name}}}});
+ rename('  幸福一家  ');assert.equal(familyName(),'幸福一家');assert.equal(state.preferences.accountId,'wx');assert.equal($('header-title').textContent,'幸福一家');assert.equal($('dialog').open,false);
+ const unchanged=JSON.stringify(state);rename('  ');rename('家'.repeat(21));assert.equal(JSON.stringify(state),unchanged);
+ cloud.user.role='viewer';rename('不能改');assert.equal(JSON.stringify(state),unchanged);render();assert.equal($('header-name').disabled,true);
+ cloud.user.role='editor';rename('<幸福的小家>');assert.equal(familyName(),'<幸福的小家>');assert.ok(connectionView().includes('&lt;幸福的小家&gt;'));editFamilyName();assert.ok($('dialog').innerHTML.includes('&lt;幸福的小家&gt;'));
+ cloud.user.role='owner';save=originalSave;
  html=phoneRow(e('x','expense',100,{name:'<img src=x onerror=alert(1)>',category:'恶意分类'}));assert.ok(!html.includes('<img'));assert.ok(html.includes('&lt;img'));assert.ok(html.startsWith('<button'));
  state.entries=[e('quote','expense',100,{category:"a' onclick='alert(1)"})];html=phoneStats();assert.ok(html.includes('onclick="showCategoryFlow(this.dataset.category)"'));assert.ok(!html.includes("showCategoryFlow('a'"));
  shotResults={transactions:[{imageIndex:0,name:'测试',cents:1000,type:'expense',documentType:'payment',date:today(),category:'餐饮',subcategory:'买菜',confidence:.99}],unreadableImages:[]};

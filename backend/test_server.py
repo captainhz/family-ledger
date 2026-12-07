@@ -153,6 +153,16 @@ class BackendTest(unittest.TestCase):
                     self.assertEqual(db.execute("SELECT count(*) FROM ledger_records WHERE collection='entries'").fetchone()[0], 2)
                     self.assertEqual(db.execute("SELECT count(*) FROM source_records").fetchone()[0], 2)
 
+                rename = {"requestId": "rename-family", "operations": [{"collection": "settings", "id": "preferences", "before": None, "after": {"familyName": "幸福一家", "accountId": "wx"}}]}
+                self.assertEqual(call(clients[0], "/api/ledger", "PATCH", rename, me["csrf"])[0], 200)
+                self.assertEqual(call(clients[1], "/api/ledger")[1]["data"]["preferences"]["familyName"], "幸福一家")
+                with server.connect() as db:
+                    self.assertEqual(server.store.state_from_records(db, me["householdId"])["preferences"]["familyName"], "幸福一家")
+                rename["requestId"] = "rename-invalid"
+                rename["operations"][0]["before"] = {"familyName": "幸福一家", "accountId": "wx"}
+                rename["operations"][0]["after"] = {"familyName": "家" * 21}
+                self.assertEqual(call(clients[0], "/api/ledger", "PATCH", rename, me["csrf"])[0], 400)
+
             finally:
                 http.shutdown()
                 http.server_close()

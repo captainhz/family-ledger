@@ -13,6 +13,19 @@ function upgradeState(data){
 }
 let importAccount='';
 function familyMembers(data=state){return [...new Set([...(data.members||[]),...(cloud.user?.roster||[]).map(u=>u.username),...(cloud.user?.username?[cloud.user.username]:[])])];}
+function familyName(){return state.preferences?.familyName||'我们的小家';}
+function editFamilyName(){
+ if(!cloud.user||cloud.user.role==='viewer'){toast('当前为只读成员，无法修改家庭名称。');return;}
+ $('dialog').innerHTML=`<form class="stack" onsubmit="saveFamilyName(event)"><div class="between"><h2>编辑家庭名称</h2><button type="button" onclick="$('dialog').close()">关闭</button></div><label>家庭名称<input name="familyName" required maxlength="20" value="${esc(familyName())}" placeholder="例如：我们的小家" autocomplete="off"></label><small>最多 20 个字符，保存后所有家庭成员同步显示。</small><button class="primary">保存</button></form>`;
+ $('dialog').showModal();
+}
+function saveFamilyName(event){
+ event.preventDefault();
+ if(!cloud.user||cloud.user.role==='viewer'){toast('当前为只读成员，无法修改家庭名称。');return;}
+ const name=event.target.elements.familyName.value.trim();
+ if(!name||name.length>20||/[\x00-\x1f\x7f]/.test(name)){toast('家庭名称须为 1–20 个字符。');return;}
+ if(save({...state,preferences:{...state.preferences,familyName:name}})){$('dialog').close();render();}
+}
 function defaultPayer(){return cloud.user?.username||familyMembers()[0];}
 function defaultEntryAccount(){const id=state.preferences?.accountId;return state.accounts.some(a=>a.id===id&&a.active&&a.owner===defaultPayer())?id:'';}
 const paymentChannels=['支付宝','微信','银行卡'];
@@ -68,7 +81,9 @@ function render(){
  const active=page==='import'?'import':['members','accounts','categories','recurring','storage','connection','rules'].includes(page)?'members':'home';
  $('nav').innerHTML=Object.entries(mainPages).map(([id,[icon,label]])=>`<button class="${active===id?'active':''}" onclick="go('${id}')" ${active===id?'aria-current="page"':''}>${uiIcon({home:'book',import:'upload',members:'user'}[id])}${label}</button>`).join('');
  $('crumb').textContent=mainPages[active][1];
- $('header-title').textContent=active==='home'?'我们的小家':mainPages[active][1];
+ $('header-title').textContent=active==='home'?familyName():mainPages[active][1];
+ $('header-name').disabled=active!=='home'||cloud.user.role==='viewer';
+ $('header-name').ariaLabel=active==='home'?familyName()+(cloud.user.role==='viewer'?'':'，编辑家庭名称'):mainPages[active][1];
  $('header-add').style.display=active==='home'?'':'none';
  let html='';
  if(page==='home')html=bookHome();
@@ -299,6 +314,8 @@ function validateBackup(payload){
  if(!d||!Array.isArray(d.entries)||!Array.isArray(d.members)||!d.members.length||!d.members.every(m=>typeof m==='string'&&m.length<=100))throw Error('成员数据无效');
  for(const field of ['accounts','taxonomy','recurring','batches'])if(!Array.isArray(d[field]))throw Error('备份缺少 '+field);
  if(!d.rules||typeof d.rules!=='object'||Array.isArray(d.rules))throw Error('分类规则无效');
+ if(d.preferences!==undefined&&(!d.preferences||typeof d.preferences!=='object'||Array.isArray(d.preferences)))throw Error('家庭设置无效');
+ if(d.preferences?.familyName!==undefined&&(typeof d.preferences.familyName!=='string'||!d.preferences.familyName.trim()||d.preferences.familyName.length>20||/[\x00-\x1f\x7f]/.test(d.preferences.familyName)))throw Error('家庭名称无效');
  const ids=new Set();
  const safeId=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(id);
  for(const t of d.entries){
