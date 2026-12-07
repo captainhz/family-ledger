@@ -10,7 +10,7 @@ vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.
  state.entries=[e('spend','expense',10000),e('refund','refund',2000),e('income','income',20000),e('other','expense',4000,{member:'家人'}),e('pending','expense',3000,{status:'pending'}),e('transfer','transfer',9000)];state.budgets[month]=20000;
  let html=phoneHome();assert.ok(html.includes('¥120.00'));assert.ok(html.includes('共 5 笔'));assert.ok(!html.includes('核对 pending'));assert.ok(html.includes('待核对'));assert.ok(!html.includes('type="month"'));
  member='owner';flow='expense';assert.deepEqual(filtered().map(x=>x.id),['spend','refund','pending']);assert.equal(financialTotals(financialRows('2026-12-01','2026-12-31')).expense,8000);
- assert.ok(uiBudget().includes('¥80.00'));assert.ok(phoneStats().includes('¥80.00'));assert.equal(annualReportData().totals.expense,8000);
+ assert.ok(!phoneHome().includes('预算'));assert.ok(!analysisDetails().includes('预算'));assert.equal(state.budgets[month],20000);assert.ok(phoneStats().includes('¥80.00'));assert.equal(annualReportData().totals.expense,8000);
  html=phoneAnnualContent();assert.ok(!html.includes('<table'));assert.equal((html.match(/class="month-row"/g)||[]).length,12);assert.ok(html.includes('相同天数'));
  member=flow='';const before=JSON.stringify(state);openPhoneFilters();assert.ok($('dialog').innerHTML.includes('二级分类'));assert.ok($('dialog').innerHTML.indexOf('>应用<')<$('dialog').innerHTML.indexOf('name="channel"'));
  applyPhoneFilters({preventDefault(){},target:{channel:'微信',category:'餐饮',subcategory:'买菜',flow:'expense',scope:'家庭'}});assert.equal(paymentFilter,'微信');assert.equal(flow,'expense');assert.equal(JSON.stringify(state),before);resetPhoneFilters();assert.equal(flow,'');
@@ -21,4 +21,4 @@ vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.
  html=importView();assert.ok(html.indexOf('保存并核对')<html.indexOf('recognized-entry'));assert.ok(html.includes('<details class="recognized-entry"'));assert.ok(html.includes('二级分类'));
  assert.ok(loginView().includes('[A-Za-z0-9_.\\\\-]'));
 `,context);
-console.log('PASS · 手机流水、退款筛选、家庭预算独立、年度折叠、筛选不改数据、设置顺序与转义、真实导入结果顶部保存');
+console.log('PASS · 手机流水、退款筛选、预算界面移除、年度折叠、筛选不改数据、设置顺序与转义、真实导入结果顶部保存');

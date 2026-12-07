@@ -259,19 +259,12 @@ function analysisDetails(){
  const entries=filtered().filter(t=>t.status==='posted');
  const net=rows=>rows.reduce((n,t)=>n+(t.type==='expense'?t.cents:t.type==='refund'?-t.cents:0),0);
  const groups=[...new Set(entries.filter(t=>['expense','refund'].includes(t.type)).map(t=>JSON.stringify([t.category,t.subcategory||''])))];
- return monthlyComparisonView()+`<section class="box spaced"><h2>家庭月预算</h2>
- <form class="actions" onsubmit="setBudget(event)"><label>本月家庭总预算（元）<input name="amount" type="number" min="0" max="999999999" step=".01" required value="${(state.budgets[month]||0)/100}"></label><button>保存预算</button></form><small>预算对应整月全部家庭成员，首页清空筛选后查看执行情况。</small></section>
- <section class="box spaced"><h2>分类明细</h2>${groups.map(key=>{
+ return monthlyComparisonView()+` <section class="box spaced"><h2>分类明细</h2>${groups.map(key=>{
   const [category,sub]=JSON.parse(key);
   return `<div class="setting-row"><span>${esc(category)}${sub?' / '+esc(sub):''}</span><div>${money(net(entries.filter(t=>t.category===category&&(t.subcategory||'')===sub)))} <button onclick="drillCategory(${esc(JSON.stringify(category))},${esc(JSON.stringify(sub))})">查看流水</button></div></div>`;
  }).join('')||'<p>暂无可分析的交易。</p>'}</section>`;
 }
 function drillCategory(category,sub){categoryFilter=category;subcategoryFilter=sub;go('home');}
-function setBudget(event){
- event.preventDefault();const cents=Math.round(Number(new FormData(event.target).get('amount'))*100);
- if(!Number.isSafeInteger(cents)||cents<0){toast('请输入有效预算。');return;}
- if(save({...state,budgets:{...state.budgets,[month]:cents}})){render();toast('已保存本月预算');}
-}
 function recurringView(){
  return backTitle('固定支出','选择月份生成草稿，核对实际账单后入账。')+`<section class="box"><div class="actions"><input type="month" aria-label="固定支出月份" value="${month}" onchange="month=this.value||today().slice(0,7);render()"><button class="primary" onclick="generateRecurring()">生成本月待确认</button></div>
  ${state.recurring.map(r=>`<div class="setting-row"><div><strong>${esc(r.name)}</strong><small>每月 ${r.day} 日 · ${money(r.cents)} · ${esc(accountName(r.accountId))}${r.active?'':' · 已停用'}</small></div><button onclick="toggleRecurring('${r.id}')">${r.active?'停用':'启用'}</button></div>`).join('')||'<p>添加房租、保洁或话费等固定支出。</p>'}
