@@ -16,13 +16,16 @@ vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.
  state.entries=[{id:'old',name:'午餐',category:'餐饮',subcategory:'午餐',date:'2026-12-04',member:'我',scope:'家庭',cents:2000,type:'expense',status:'posted',source:'手动'}];
  const old=JSON.stringify(state.entries);deleteCategory(0);assert.equal(JSON.stringify(state.entries),old);assert.ok(!categoriesView().includes('<strong>餐饮</strong>'));assert.ok(categoryOptions('餐饮').includes('已删除'));
  deleteCategory(3);assert.ok(state.taxonomy[3].deleted);
- edit();html=$('dialog').innerHTML;assert.ok(html.includes('type="hidden" value="income"'));assert.ok(!html.includes('二级分类'));assert.ok(html.includes('收入分类'));
- edit(undefined,'expense');assert.ok($('dialog').innerHTML.includes('二级分类'));
+ edit();html=$('dialog').innerHTML;assert.ok(html.includes('type="hidden" value="income"'));assert.ok(!html.includes('二级分类'));assert.ok(html.includes('收入分类'));assert.ok(!html.includes('name="paymentChannel"'));assert.ok(html.includes('entry-editor'));
+ edit(undefined,'expense');assert.ok($('dialog').innerHTML.includes('二级分类'));assert.ok($('dialog').innerHTML.includes('name="paymentChannel"'));
  edit(undefined,'income');html=$('dialog').innerHTML;
  assert.ok(html.includes('收入金额'));assert.ok(html.includes('更多'));assert.ok(!html.includes('name="kind" required'));assert.ok(!html.includes('消费归属'));
  assert.ok(html.indexOf('到账账户')>html.indexOf('<details>'));
  finishEdit({preventDefault(){},target:new Map(Object.entries({kind:'income',amount:'1000',category:'收入',day:'2026-12-04',merchant:'',note:'工资入账',account:'',payer:'我',scope:'家庭',subcategory:''}))});
  assert.equal(state.entries.at(-1).type,'income');assert.equal(state.entries.at(-1).name,'收入');assert.equal(state.entries.at(-1).cents,100000);assert.ok(state.taxonomy.some(c=>c.name==='收入'&&c.kind==='income'));
+ state.entries.at(-1).paymentChannel='银行卡';const incomeId=state.entries.at(-1).id;
+ finishEdit({preventDefault(){},target:new Map(Object.entries({kind:'income',amount:'1000',category:'收入',day:'2026-12-04',merchant:'',note:'更新备注',account:'',payer:'我',scope:'家庭',subcategory:''}))},incomeId);
+ assert.equal(state.entries.find(t=>t.id===incomeId).paymentChannel,'银行卡');
  state.entries.push({id:'repay',type:'transfer',name:'信用卡还款',date:'2026-12-04',cents:10000,member:'我',scope:'家庭',category:'资金转移',source:'支付宝',status:'pending'});
  edit('repay');assert.ok($('dialog').innerHTML.includes('type="hidden" value="transfer"'));assert.ok(!$('dialog').innerHTML.includes('<option value="transfer"'));
 `,context);

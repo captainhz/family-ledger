@@ -24,7 +24,7 @@ run('/usr/bin/python3.9', '-c', 'import sqlite3,hashlib; assert hasattr(hashlib,
 if subprocess.run(['id', 'familyledger'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
     run('useradd', '--system', '--home-dir', '/var/lib/family-ledger', '--shell', '/sbin/nologin', 'familyledger')
 ROOT.mkdir(parents=True, exist_ok=True)
-release = ROOT / 'releases' / 'v0.11.1'
+release = ROOT / 'releases' / 'v0.11.2'
 release.mkdir(parents=True, exist_ok=True)
 for name in ('index.html','mobile.html','style.css','app.js','ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js'):
     shutil.copy2(SOURCE / name, release / name)

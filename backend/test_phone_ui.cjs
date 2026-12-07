@@ -4,6 +4,7 @@ const context=vm.createContext({assert,crypto,structuredClone,URL,console,locati
  document:{body:{classList:{toggle(){}}},getElementById:id=>nodes[id]??={style:{},open:false,showModal(){this.open=true},close(){this.open=false}}},window:{addEventListener(){},scrollTo(){}},localStorage:{getItem(){return null},setItem(){},removeItem(){}},
  FormData:class{constructor(form){this.data=form}get(k){return this.data[k]??''}}});
 vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js','app.js'].map(f=>fs.readFileSync(f,'utf8')).join('\n')+`
+ assert.equal(uiCategory('交通','车子保养'),'repair');assert.equal(uiCategory('休闲娱乐','电子榨菜'),'video');assert.equal(uiCategory('医疗健康','眼镜'),'glasses');assert.equal(uiCategory('养娃','玩具'),'toy');assert.equal(uiCategory('家人','其他'),'family');for(const pair of Object.values(secondaryIconStyles))assert.ok(uiIconPaths[pair[0]]);
  cloud.user={username:'owner',role:'owner',roster:[]};cloud.ready=true;today=()=> '2026-12-06';month='2026-12';
  const e=(id,type,cents,extra={})=>({id,name:id,type,cents,date:'2026-12-05',status:'posted',member:'owner',category:'餐饮',subcategory:'买菜',source:'微信支付',scope:'家庭',...extra});
  state.entries=[e('spend','expense',10000),e('refund','refund',2000),e('income','income',20000),e('other','expense',4000,{member:'家人'}),e('pending','expense',3000,{status:'pending'}),e('transfer','transfer',9000)];state.budgets[month]=20000;
