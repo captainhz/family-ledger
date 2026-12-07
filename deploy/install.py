@@ -72,6 +72,7 @@ Description=Back up Family Ledger database
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/python3.9 /opt/family-ledger/backup.py
+ExecStartPost=/usr/bin/python3.9 /opt/family-ledger/retention.py --apply
 UMask=0077
 ''')
 Path('/etc/systemd/system/family-ledger-backup.timer').write_text('''[Unit]
