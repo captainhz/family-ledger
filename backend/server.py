@@ -317,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, db):
         path, method = urlsplit(self.path).path, self.command
         if path == "/api/health" and method == "GET":
-            return {"ok": True, "database": "sqlite", "version": "0.12.1"}, None
+            return {"ok": True, "database": "sqlite", "version": "0.12.2"}, None
         if path == "/api/setup-status" and method == "GET":
             return {"needsSetup": db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None}, None
         if path in ("/api/register", "/api/login") and method == "POST":

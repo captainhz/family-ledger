@@ -122,7 +122,7 @@ function phoneHome(){
 }
 function phoneMy(){
  const items=[["go('categories')",'grid','分类管理','一级、二级分类与显示顺序'],['recognitionSettings()','model','模型管理','Kimi 接口、模型与连接测试'],["go('storage')",'data','数据与备份','导出、恢复与新建空账本'],["go('accounts')",'card','付款账户','支付宝、微信、银行卡'],["go('connection')",'family','家庭共享','成员、邀请与权限']];
- return `<section class="account-summary"><span class="profile-icon">${uiIcon('user')}</span><div><strong>${esc(cloud.user.username)}</strong><small>家庭共享 · ${familyMembers().length} 位成员</small></div><span class="pill">${esc(roleName(cloud.user.role))}</span></section><div class="settings-list">${items.map(([action,icon,name,sub])=>`<button class="settings-item" onclick="${action}">${uiIcon(icon)}<span><strong>${name}</strong><small>${sub}</small></span>${uiIcon('chevron')}</button>`).join('')}</div><p class="footer-note">v0.12.1 · 家庭成员可查看共享账本的全部记录。</p>`;
+ return `<section class="account-summary"><span class="profile-icon">${uiIcon('user')}</span><div><strong>${esc(cloud.user.username)}</strong><small>家庭共享 · ${familyMembers().length} 位成员</small></div><span class="pill">${esc(roleName(cloud.user.role))}</span></section><div class="settings-list">${items.map(([action,icon,name,sub])=>`<button class="settings-item" onclick="${action}">${uiIcon(icon)}<span><strong>${name}</strong><small>${sub}</small></span>${uiIcon('chevron')}</button>`).join('')}</div><p class="footer-note">v0.12.2 · 家庭成员可查看共享账本的全部记录。</p>`;
 }
 function phoneStats(){
  const rows=filtered().filter(t=>t.status==='posted'),totals=financialTotals(rows);

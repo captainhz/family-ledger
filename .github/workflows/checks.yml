@@ -31,3 +31,4 @@ jobs:
           python3 backend/test_server.py
           python3 backend/test_miniprogram.py
           python3 backend/test_wechat_auth.py
+          python3 backend/test_wechat_configure.py
