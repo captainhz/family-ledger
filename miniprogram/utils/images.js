@@ -1,0 +1,6 @@
+function call(method,options){return new Promise((resolve,reject)=>wx[method]({...options,success:resolve,fail:reject}));}
+async function read(path){return new Promise((resolve,reject)=>wx.getFileSystemManager().readFile({filePath:path,encoding:'base64',success:r=>resolve(r.data),fail:reject}));}
+function mime(b64){if(b64.startsWith('/9j/'))return 'image/jpeg';if(b64.startsWith('iVBOR'))return 'image/png';if(b64.startsWith('UklGR'))return 'image/webp';throw Error('暂不支持此图片内容，请转换为 JPG / PNG 截图');}
+async function compress(path,dimension,limit){const info=await call('getImageInfo',{src:path});for(let i=0;i<5;i++){const ratio=Math.min(1,dimension/Math.max(info.width,info.height))*Math.pow(.78,i);const compressed=await call('compressImage',{src:path,quality:Math.max(25,80-i*12),compressedWidth:Math.max(1,Math.round(info.width*ratio)),compressedHeight:Math.max(1,Math.round(info.height*ratio))});const data=await read(compressed.tempFilePath),url='data:'+mime(data)+';base64,'+data;if(url.length<=limit)return url;}throw Error('图片过大，请裁剪账单区域后重试');}
+async function prepare(path){return {path,data:await compress(path,1600,640000),evidence:await compress(path,480,60000)};}
+module.exports={prepare,compress,mime};

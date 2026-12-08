@@ -1,0 +1,1 @@
+.privacy-mask{position:fixed;inset:0;background:#10231c88;z-index:20;display:flex;align-items:center;padding:36rpx}.privacy-mask .card{width:100%}

@@ -42,3 +42,7 @@ node_modules/
 **/*.db-shm
 uploads/
 private-data/
+
+# Local mini program configuration and generated source bundles
+**/project.private.config.json
+dist/

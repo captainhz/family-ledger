@@ -4,6 +4,10 @@
 
 支持多成员账本、支出与收入记录、最多 15 张支付/订单截图导入、多模态模型识别、疑似重复人工核对、订单与支付关联、二级分类、月度统计、年度账本及同期分析。模型接口与密钥在应用中配置，密钥仅保存在服务端。
 
+## 微信小程序本地工程
+
+新增原生工程 **v0.1.0（本地开发，未上传微信）**，含隔离演示模式，可直接导入开发者工具。见[工程说明](miniprogram/README.md)及[功能与验证](小程序工程-v0.1.0说明.md)。现有网页线上版本仍为 v0.12.1。
+
 ## 本地启动
 
 需要 Python 3.9 或更新版本；前后端运行不需要安装第三方包。
@@ -25,6 +29,7 @@ python3 backend/test_vision.py
 python3 backend/test_orders.py
 python3 backend/test_retention.py
 python3 backend/test_server.py
+python3 backend/test_miniprogram.py
 ```
 
 测试使用临时数据，覆盖导入、重复确认、共享权限、订单关联、年度计算、备份保留和服务端接口。GitHub Actions 会在提交及合并请求时运行检查。
