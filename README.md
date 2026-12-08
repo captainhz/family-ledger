@@ -28,6 +28,7 @@ python3 backend/test_store.py
 python3 backend/test_vision.py
 python3 backend/test_orders.py
 python3 backend/test_retention.py
+python3 backend/test_domain_https.py
 python3 backend/test_server.py
 python3 backend/test_miniprogram.py
 ```
@@ -57,6 +58,18 @@ python3 backend/test_miniprogram.py
 - 线上部署独立执行，不会因推送 GitHub 自动更新服务器。
 - `deploy/install.py` 用于首次安装，`deploy/update.py` 用于已有服务器更新。部署前检查脚本中的版本和环境配置；更新先备份数据库，健康检查失败会切回原程序版本。
 - 服务器程序版本、上传包与数据库快照分别只保留最近三份，实时账本数据库独立保存。发布时及每日备份完成后自动执行保留检查与清理。
+
+## 域名 HTTPS 证书部署
+
+`deploy/configure_domain_https.py` 可在现有服务器安装腾讯云下载的 Nginx 证书包。它会检查压缩包校验和、证书域名、有效期及私钥匹配，并备份原配置；Nginx 检查失败时恢复配置。私钥目录权限为 0700，文件为 0600。
+
+默认仅安装域名证书，保留原 IP 入口及登录来源。只有域名从独立公网网络验收通过后，才使用 `--make-canonical` 切换登录来源并将旧 IP 重定向至域名。公网连接异常时，应保留原入口，避免影响现有账本。
+
+```sh
+python3.9 configure_domain_https.py --package /root/private-certificate.zip --domain ledger.example.com --sha256 <证书包校验和>
+```
+
+2026-12-08 的域名证书已安装并通过服务器本机验证；公网连接仍待排查，原 IP 入口已恢复。网页应用版本保持 v0.12.1。腾讯云免费证书单张有效期 90 天，安装脚本不包含自动重签或付费续费功能；现有 IP 证书续签任务保持原配置。
 
 ## 隐私
 

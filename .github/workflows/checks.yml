@@ -27,5 +27,6 @@ jobs:
           python3 backend/test_vision.py
           python3 backend/test_orders.py
           python3 backend/test_retention.py
+          python3 backend/test_domain_https.py
           python3 backend/test_server.py
           python3 backend/test_miniprogram.py
