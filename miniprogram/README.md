@@ -1,13 +1,13 @@
-# 家庭记账 · 微信小程序 v0.1.1
+# 家庭记账 · 微信小程序 v0.1.2
 
-这是原生微信小程序工程，使用 WXML、WXSS、JavaScript，没有 web-view，不需要 npm 构建。此版本仅连接在线服务，已移除演示入口、虚构账目与模拟识别逻辑。现有 HTML5 线上版本保持 v0.12.1，本次本地更新尚未发布服务器。
+这是原生微信小程序工程，使用 WXML、WXSS、JavaScript，没有 web-view，不需要 npm 构建。此版本仅连接在线服务，已移除演示入口、虚构账目与模拟识别逻辑。现有 HTML5 线上版本保持 v0.12.1，服务器后端已部署 v0.12.2，微信私有密钥配置已生效。此小程序更新包尚需重新编译上传。
 
 ## 导入和上传
 
-1. 解压 `family-ledger-miniprogram-v0.1.1.zip`，在微信开发者工具中导入 `family-ledger-miniprogram/` 文件夹。
+1. 解压 `family-ledger-miniprogram-v0.1.2.zip`，在微信开发者工具中导入 `family-ledger-miniprogram/` 文件夹。
 2. 工程 AppID 已填写 `wxc03b03548b45ad81`，服务预置为 `https://mini-program.hzmsph.com`。无需在登录页填写服务地址。
 3. 在小程序公众平台将上述 HTTPS 根域名加入 **request 合法域名**。保持工程 `urlCheck: true`，正式使用不依赖关闭域名校验。
-4. 编译、真机预览后上传版本 v0.1.1。普通 ZIP 是源码更新包，需要开发者工具编译上传，不是微信后台直接发布包。
+4. 编译、真机预览后上传版本 v0.1.2。普通 ZIP 是源码更新包，需要开发者工具编译上传，不是微信后台直接发布包。
 5. 完成服务类目、隐私保护指引等资料后再提交审核。此工具未代为完成真机验收、微信上传或审核发布。
 
 ## 微信绑定与自动登录
@@ -20,9 +20,9 @@
 - 主动退出登录后，本次运行中暂停自动登录，方便切换账号；可手动点击“微信快捷登录”。完全重新打开小程序后恢复自动登录。
 - 服务未启用微信登录时保留密码登录，不显示不可用的快捷登录按钮。
 
-## 服务器启用（仍需完成）
+## 服务器启用与真机连接
 
-本地后端新增 `/api/wechat/status`、`/api/wechat/login`、`/api/wechat/bind`、`/api/wechat/unbind` 接口；当前服务器需部署本次后端代码后才能使用。数据库初始化会增量创建绑定表与短期凭证摘要表，不迁移或重建原账本。
+本地后端新增 `/api/wechat/status`、`/api/wechat/login`、`/api/wechat/bind`、`/api/wechat/unbind` 接口；当前服务器已部署该后端，公网状态返回 `enabled: true`。无需为此次网络诊断更新重新填写 AppSecret。数据库初始化会增量创建绑定表与短期凭证摘要表，不迁移或重建原账本。
 
 将下列变量加入服务器既有私有服务环境文件，限制权限为 0600，再重启账本服务：
 
@@ -57,3 +57,9 @@ node scripts/check-miniprogram.cjs
 本次也通过微信官方 wcc 的 9 个模板、wcsc 的 10 个样式逐文件编译；仍需开发者工具整包编译及真机预览。
 
 参考：[微信小程序登录](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/login.html)、[code2Session](https://developers.weixin.qq.com/miniprogram/dev/api-backend/open-api/login/auth.code2Session.html)。
+
+## v0.1.2 真机网络诊断
+
+登录页新增“检测连接”，显示服务可达性与微信启用状态。网络失败分为 request 合法域名缺失、TLS/证书失败、域名解析、超时、断网、前后台中断；平台返回数字错误码时一并展示。不输出密码、Cookie 或密钥，不关闭合法域名及 TLS 校验。
+
+已从公网确认服务健康、微信启用、TLS 1.2/1.3 与完整证书链。仍需核实该 AppID 的 request 合法域名是否包含 `https://mini-program.hzmsph.com`；网页可打开并不代表微信已允许此域名。修改域名配置后关闭并重开小程序，必要时重新编译上传。若仍失败，请提供本版“检测连接”的提示。
