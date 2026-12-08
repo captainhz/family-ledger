@@ -29,7 +29,7 @@ release.mkdir(parents=True, exist_ok=True)
 for name in ('index.html','mobile.html','style.css','app.js','ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js'):
     shutil.copy2(SOURCE / name, release / name)
 (release / 'backend').mkdir(exist_ok=True)
-for name in ('server.py','store.py','files.py','vision.py'):
+for name in ('server.py','store.py','files.py','vision.py','wechat_auth.py'):
     shutil.copy2(SOURCE / 'backend' / name, release / 'backend' / name)
 current = ROOT / 'current'
 if current.is_symlink():

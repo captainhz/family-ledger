@@ -18,4 +18,23 @@ const before=c.clone(d),after=c.clone(d);after.preferences={familyName:'幸福�
 const app=JSON.parse(fs.readFileSync('miniprogram/app.json'));for(const page of app.pages){for(const ext of ['js','json','wxml','wxss'])assert.ok(fs.existsSync('miniprogram/'+page+'.'+ext),page+'.'+ext);}assert.equal(app.tabBar.list.length,3);
 for(const page of app.pages){let definition;vm.runInNewContext(fs.readFileSync('miniprogram/'+page+'.js','utf8'),{Page:x=>definition=x,require:module=>require(path.resolve('miniprogram',path.dirname(page),module)),wx:{},getApp:()=>({})},{filename:page});const wxml=fs.readFileSync('miniprogram/'+page+'.wxml','utf8');for(const [,handler] of wxml.matchAll(/(?:bind|catch)(?::)?(?:tap|input|change|blur|agreeprivacyauthorization)="([A-Za-z]\w*)"/g))assert.equal(typeof definition[handler],'function',page+' handler '+handler);}
 assert.ok(!fs.readFileSync('miniprogram/project.config.json','utf8').includes('"urlCheck":false'));
+// A previous service URL must not redirect credentials away from the release service.
+let loginPage;
+const loginStore={snapshot:()=>({baseUrl:'https://obsolete.example.com',user:null})};
+vm.runInNewContext(fs.readFileSync('miniprogram/pages/login/login.js','utf8'),{
+ Page:definition=>loginPage=definition,
+ require:name=>name==='../../utils/page'?{store:loginStore,run:()=>{}}:require('../miniprogram/config'),
+ wx:{}
+});
+loginPage.setData=function(update){Object.assign(this.data,update);};
+loginPage.onLoad({invite:'FAMILY-INVITE'});
+assert.equal(loginPage.data.url,'https://mini-program.hzmsph.com');
+assert.equal(loginPage.data.showServiceAddress,false);
+assert.equal(loginPage.data.mode,'join');
+assert.equal(loginPage.data.invite,'FAMILY-INVITE');
+assert.equal(typeof loginPage.demo,'undefined');
+assert.equal(require('../miniprogram/utils/store').enterDemo,undefined);
+assert.equal(JSON.parse(fs.readFileSync('miniprogram/project.config.json')).appid,'wxc03b03548b45ad81');
+assert.ok(!fs.readFileSync('miniprogram/pages/login/login.wxml','utf8').includes('本地演示'));
+
 console.log('PASS · 小程序结构与事件、同期及负值图、退款还款排除、重复人工确认、订单仅补分类、金额日期校验与增量同步');

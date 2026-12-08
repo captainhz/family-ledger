@@ -14,6 +14,7 @@ from http.cookies import SimpleCookie
 from urllib.parse import urlsplit, parse_qs
 import store
 import vision
+import wechat_auth
 from files import parse_file
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -49,6 +50,12 @@ def init_db():
         CREATE TABLE IF NOT EXISTS sessions(
           digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id),
           csrf TEXT NOT NULL, expires INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS wechat_bindings(
+          appid TEXT NOT NULL, openid TEXT NOT NULL,
+          user_id TEXT NOT NULL REFERENCES users(id), created INTEGER NOT NULL,
+          PRIMARY KEY(appid,openid), UNIQUE(appid,user_id));
+        CREATE TABLE IF NOT EXISTS wechat_codes(
+          digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS invites(
           digest TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES households(id),
           role TEXT NOT NULL CHECK(role IN ('editor','viewer')), expires INTEGER NOT NULL);
@@ -263,6 +270,14 @@ class Handler(BaseHTTPRequestHandler):
         else:
             db.execute("UPDATE attempts SET count=count+1 WHERE key=?", (key,))
 
+    def claim_wechat_code(self, db, code):
+        now = int(time.time())
+        db.execute("DELETE FROM wechat_codes WHERE expires<=?", (now,))
+        hashed = digest(code)
+        if db.execute("SELECT 1 FROM wechat_codes WHERE digest=?", (hashed,)).fetchone():
+            raise APIError(401, "微信凭证已使用，请重试")
+        db.execute("INSERT INTO wechat_codes VALUES(?,?)", (hashed, now + 600))
+
     def do_GET(self):
         if self.path.startswith("/api/"):
             self.handle_api()
@@ -283,11 +298,13 @@ class Handler(BaseHTTPRequestHandler):
             if self.command != "GET" and self.headers.get("Origin") != PUBLIC_ORIGIN:
                 raise APIError(403, "请求来源不匹配")
             with connect() as db:
-                if self.path in ("/api/register", "/api/login") and self.command == "POST":
+                if self.path in ("/api/register", "/api/login", "/api/wechat/login", "/api/wechat/bind", "/api/wechat/unbind") and self.command == "POST":
                     self.rate_limit(db)
                     db.commit()
                 result, cookie = self.route(db)
             self.response(200, result, cookie)
+        except wechat_auth.WeChatError as error:
+            self.response(error.status, {"error": error.message})
         except APIError as error:
             self.response(error.status, {"error": error.message})
         except sqlite3.IntegrityError:
@@ -341,12 +358,45 @@ class Handler(BaseHTTPRequestHandler):
                     raise APIError(401, "用户名或密码错误")
                 user_id = user["id"]
             return {"ok": True}, self.issue_session(db, user_id)
+        if path == "/api/wechat/status" and method == "GET":
+            return {"enabled": wechat_auth.enabled()}, None
+        if path == "/api/wechat/login" and method == "POST":
+            body = self.body()
+            appid, openid = wechat_auth.exchange(body.get("code"))
+            db.execute("BEGIN IMMEDIATE")
+            self.claim_wechat_code(db, body["code"])
+            binding = db.execute("SELECT user_id FROM wechat_bindings WHERE appid=? AND openid=?", (appid, openid)).fetchone()
+            if not binding:
+                return {"needsBinding": True}, None
+            return {"ok": True}, self.issue_session(db, binding["user_id"])
         user = self.auth(db, method != "GET")
         household_id = user["household_id"]
         if path == "/api/me" and method == "GET":
             roster = [dict(row) for row in db.execute(
                 "SELECT u.id,u.username,m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.household_id=?", (household_id,))]
-            return {"username": user["username"], "userId": user["id"], "role": user["role"], "householdId": household_id, "csrf": user["csrf"], "roster": roster}, None
+            return {"username": user["username"], "userId": user["id"], "role": user["role"], "householdId": household_id, "csrf": user["csrf"], "roster": roster, "wechatBound": bool(db.execute("SELECT 1 FROM wechat_bindings WHERE appid=? AND user_id=?", (wechat_auth.configuration()[0], user["id"])).fetchone())}, None
+        if path in ("/api/wechat/bind", "/api/wechat/unbind") and method == "POST":
+            body = self.body()
+            password = body.get("password")
+            account = db.execute("SELECT salt,password_hash FROM users WHERE id=?", (user["id"],)).fetchone()
+            if not isinstance(password, str) or not 1 <= len(password) <= 128:
+                raise APIError(400, "请输入账本登录密码确认操作")
+            if not hmac.compare_digest(password_hash(password, account["salt"]), account["password_hash"]):
+                raise APIError(401, "账本密码错误，未修改微信绑定")
+            if path.endswith("/bind"):
+                appid, openid = wechat_auth.exchange(body.get("code"))
+                db.execute("BEGIN IMMEDIATE")
+                self.claim_wechat_code(db, body["code"])
+                existing = db.execute("SELECT user_id,openid FROM wechat_bindings WHERE appid=? AND (openid=? OR user_id=?)", (appid, openid, user["id"])).fetchall()
+                if any(row["user_id"] != user["id"] or row["openid"] != openid for row in existing):
+                    raise APIError(409, "微信或账本账号已有其他绑定，请先在原账号中解绑")
+                db.execute("INSERT OR IGNORE INTO wechat_bindings VALUES(?,?,?,?)", (appid, openid, user["id"], int(time.time())))
+                db.execute("INSERT INTO audit(household_id,user_id,action,created) VALUES(?,?,?,?)", (household_id, user["id"], "wechat_bind", int(time.time())))
+                return {"ok": True}, None
+            db.execute("DELETE FROM wechat_bindings WHERE appid=? AND user_id=?", (wechat_auth.configuration()[0], user["id"]))
+            db.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
+            db.execute("INSERT INTO audit(household_id,user_id,action,created) VALUES(?,?,?,?)", (household_id, user["id"], "wechat_unbind", int(time.time())))
+            return {"ok": True}, "ledger_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
         if path == "/api/logout" and method == "POST":
             db.execute("DELETE FROM sessions WHERE user_id=? AND csrf=?", (user["id"], user["csrf"]))
             return {"ok": True}, "ledger_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"

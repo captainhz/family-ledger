@@ -1,12 +1,16 @@
 """Package native sources only; never include private configs or runtime data."""
 import hashlib
 import json
+import re
 from pathlib import Path
 import zipfile
 
 root = Path(__file__).resolve().parent.parent
 source = root / 'miniprogram'
-version = '0.1.0'
+match = re.search(r"version:\s*'([0-9]+\.[0-9]+\.[0-9]+)'", (source / 'config.js').read_text())
+if not match:
+    raise ValueError('Missing mini program version')
+version = match.group(1)
 target = root / 'dist' / ('family-ledger-miniprogram-v' + version + '.zip')
 target.parent.mkdir(exist_ok=True)
 allowed_top = {'app.js', 'app.json', 'app.wxss', 'config.js', 'project.config.json', 'sitemap.json', 'README.md'}

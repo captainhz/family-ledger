@@ -1,5 +1,6 @@
 """Run the native client against a private temporary HTTP/SQLite service."""
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -24,7 +25,7 @@ class NativeClientTest(unittest.TestCase):
             thread.start()
             try:
                 fake = {'transactions': [{'imageIndex': 0, 'documentType': 'payment', 'name': '识别测试商户', 'date': '2026-12-08', 'amount': '12.34', 'category': '餐饮', 'subcategory': '买菜', 'type': 'expense', 'confidence': 0.95}]}
-                with patch.object(server.vision, 'request_model', return_value=fake):
+                with patch.object(server.vision, 'request_model', return_value=fake), patch.dict(os.environ, {'LEDGER_WECHAT_APPID':'wx0123456789abcdef','LEDGER_WECHAT_APPSECRET':'temporary-test-only'}), patch.object(server.wechat_auth, 'exchange', return_value=('wx0123456789abcdef','native-test-openid')):
                     subprocess.run(['node', 'backend/test_miniprogram_service.cjs', origin], cwd=root, check=True, timeout=45)
             finally:
                 http.shutdown()

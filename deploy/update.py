@@ -26,7 +26,7 @@ release.chmod(0o755)
 for name in ('index.html','mobile.html','style.css','app.js','ledger.js','adapters.js','features.js','reconcile.js','orders.js','annual.js','sync.js','mobile.js','phone-ui.js'):
     shutil.copy2(source / name, release / name)
 (release / 'backend').mkdir()
-for name in ('server.py','store.py','files.py','vision.py'):
+for name in ('server.py','store.py','files.py','vision.py','wechat_auth.py'):
     shutil.copy2(source / 'backend' / name, release / 'backend' / name)
 for path in release.rglob('*'):
     path.chmod(0o755 if path.is_dir() else 0o644)

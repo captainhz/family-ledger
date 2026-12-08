@@ -5,6 +5,6 @@ function open(event){const page=event.currentTarget.dataset.page;wx.navigateTo({
 function toast(title){wx.showToast({title,icon:'none'});}
 function confirm(content,title='请确认'){return new Promise(resolve=>wx.showModal({title,content,success:r=>resolve(r.confirm),fail:()=>resolve(false)}));}
 function prompt(title,placeholder='',value=''){return new Promise(resolve=>wx.showModal({title,editable:true,placeholderText:placeholder,content:value,success:r=>resolve(r.confirm?r.content:null),fail:()=>resolve(null)}));}
-function guard(page){if(!store.requireLogin())return false;const s=store.snapshot();page.setData({demo:s.demo,readonly:s.user.role==='viewer',username:s.user.username,error:'',pending:!!s.pending});return true;}
+function guard(page){if(!store.requireLogin())return false;const s=store.snapshot();page.setData({readonly:s.user.role==='viewer',username:s.user.username,error:'',pending:!!s.pending});return true;}
 function years(data){const ys=new Set([core.today().slice(0,4),...data.entries.map(t=>t.date.slice(0,4)),...core.orders(data).map(t=>t.date.slice(0,4))]);return [...ys].sort().reverse();}
 module.exports={store,core,run,error,open,toast,confirm,prompt,guard,years};

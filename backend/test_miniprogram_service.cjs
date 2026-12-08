@@ -1,8 +1,8 @@
 // Real SQLite/HTTP integration through a wx.request adapter, no production data.
 const assert=require('node:assert/strict');
 if(!process.argv[2]){console.log('SKIP · 由 test_miniprogram.py 启动临时接口联调');process.exit(0);}
-const origin=process.argv[2],saved=new Map();let loseNextPatch=false;
-global.wx={getStorageSync:k=>saved.get(k),setStorageSync:(k,v)=>saved.set(k,v),reLaunch(){},request(options){(async()=>{const r=await fetch(options.url,{method:options.method,headers:options.header,body:options.data?JSON.stringify(options.data):undefined});const data=await r.json();if(loseNextPatch&&options.method==='PATCH'){loseNextPatch=false;options.fail({errMsg:'simulated lost response'});return;}options.success({statusCode:r.status,data,cookies:r.headers.get('set-cookie')?[r.headers.get('set-cookie')]:[],header:Object.fromEntries(r.headers)});})().catch(options.fail);}};
+const origin=process.argv[2],saved=new Map();let loseNextPatch=false,wxCode=0;
+global.wx={login:options=>options.success({code:"wx-code-"+(++wxCode)}),getStorageSync:k=>saved.get(k),setStorageSync:(k,v)=>saved.set(k,v),reLaunch(){},request(options){(async()=>{const r=await fetch(options.url,{method:options.method,headers:options.header,body:options.data?JSON.stringify(options.data):undefined});const data=await r.json();if(loseNextPatch&&options.method==='PATCH'){loseNextPatch=false;options.fail({errMsg:'simulated lost response'});return;}options.success({statusCode:r.status,data,cookies:r.headers.get('set-cookie')?[r.headers.get('set-cookie')]:[],header:Object.fromEntries(r.headers)});})().catch(options.fail);}};
 const store=require('../miniprogram/utils/store'),c=require('../miniprogram/utils/core'),api=require('../miniprogram/utils/api'),importer=require('../miniprogram/utils/importer');
 (async()=>{
  assert.throws(()=>api.validateBase('https://example.com/path'));assert.throws(()=>api.validateBase('https://secret@example.com'));assert.throws(()=>api.validateBase('http://example.com'));assert.equal(api.validateBase(origin+'/'),origin);
@@ -14,6 +14,13 @@ const store=require('../miniprogram/utils/store'),c=require('../miniprogram/util
  const recognized=await store.recognize(['data:image/jpeg;base64,/9j/AA==']);assert.equal(recognized.transactions[0].cents,1234);assert.equal(recognized.transactions[0].subcategory,'买菜');
  const invite=await store.request('invites','POST',{role:'viewer'});await store.logout();await store.login(origin,'native_viewer','Aa123456',invite.code,true);assert.equal(store.snapshot().user.role,'viewer');assert.equal(store.snapshot().data.preferences.familyName,'原生小程序家庭');await assert.rejects(store.save(store.snapshot().data),/只读/);await store.logout();
  assert.equal(saved.size,1);assert.equal(saved.get('family-ledger-service-url'),origin);assert.ok(!JSON.stringify([...saved]).includes('Aa123456'));
- store.enterDemo();assert.equal(store.snapshot().demo,true);const liveFamily='原生小程序家庭';assert.notEqual(store.snapshot().data.preferences.familyName,liveFamily);await store.logout();await store.login(origin,'native_owner','Aa123456','',false);assert.equal(store.snapshot().data.entries.length,2);assert.equal(store.snapshot().data.preferences.familyName,liveFamily);await store.logout();
- console.log('PASS · 原生网络客户端接通真实临时 SQLite：注册登录、Cookie/CSRF、模型截图识别接口、订单持久化、跨成员读取、只读隔离、丢失响应幂等重试、演示隔离和凭据不落盘');
+ await store.login(origin,'native_owner','Aa123456','',false);assert.equal(store.snapshot().data.entries.length,2);assert.equal(store.snapshot().data.preferences.familyName,'原生小程序家庭');
+ assert.equal((await store.wechatStatus()).enabled,true);
+ await store.bindWeChat('Aa123456');assert.equal(store.snapshot().user.wechatBound,true);
+ await store.logout();assert.equal(store.canAutoLogin(),false);
+ assert.equal(await store.wechatLogin(),true);assert.equal(store.canAutoLogin(),true);
+ assert.equal(store.snapshot().user.username,'native_owner');assert.equal(store.snapshot().data.entries.length,2);
+ await store.unbindWeChat('Aa123456');assert.equal(store.snapshot().user,null);assert.equal(store.canAutoLogin(),false);
+ assert.equal(await store.wechatLogin(),false);assert.equal(store.snapshot().user,null);
+ console.log('PASS · 原生网络客户端接通真实临时 SQLite：注册登录、Cookie/CSRF、模型截图识别接口、订单持久化、跨成员读取、只读隔离、丢失响应幂等重试、微信绑定/快捷登录/解绑与凭据不落盘');
 })().catch(e=>{console.error(e);process.exitCode=1;});
