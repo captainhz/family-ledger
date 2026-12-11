@@ -19,7 +19,7 @@
     <view class="category-card {{!cat.active?'category-card-inactive':''}}">
       <view class="category-parent-row">
         <button class="category-heading" data-index="{{cat._index}}" bindtap="expandCategory" aria-expanded="{{cat.expanded}}" aria-label="{{cat.name}}，{{cat.expanded?'收起':'展开'}}二级分类">
-          <view class="category-symbol {{cat.kind==='income'?'category-symbol-income':''}}">{{cat.icon}}</view>
+          <view class="category-symbol {{cat.iconBadge?'icon-name-badge':''}} {{cat.kind==='income'?'category-symbol-income':''}}">{{cat.icon}}</view>
           <view class="category-heading-copy"><view class="category-name">{{cat.name}}</view><view class="category-meta">{{cat.kind==='income'?'收入':'支出'}} · {{cat.children.length}} 个二级分类<text wx:if="{{!cat.active}}"> · 已停用</text></view></view>
           <text class="category-chevron {{cat.expanded?'category-chevron-open':''}}">⌄</text>
         </button>
@@ -28,7 +28,7 @@
       </view>
       <view wx:if="{{cat.expanded}}" class="category-children">
         <view wx:for="{{cat.children}}" wx:key="_index" wx:for-item="child" class="category-child-row {{!child.active?'category-child-inactive':''}}">
-          <view class="category-child-copy"><text class="category-child-symbol" aria-hidden="true">{{child.icon}}</text><view class="category-child-name">{{child.name}}<text wx:if="{{!child.active}}" class="category-child-state">已停用</text></view></view>
+          <view class="category-child-copy"><text class="category-child-symbol {{child.iconBadge?'icon-name-badge':''}}" aria-hidden="true">{{child.icon}}</text><view class="category-child-name">{{child.name}}<text wx:if="{{!child.active}}" class="category-child-state">已停用</text></view></view>
           <input class="category-order-input category-child-order" type="number" value="{{child.displayOrder}}" data-index="{{cat._index}}" data-child="{{child._index}}" data-order="{{child.displayOrder}}" bindblur="order" disabled="{{readonly||busy}}" maxlength="4" adjust-position="{{true}}" cursor-spacing="100" confirm-type="done" aria-label="{{child.name}}排序序号" />
           <button class="category-more" data-index="{{cat._index}}" data-child="{{child._index}}" bindtap="categoryActions" disabled="{{readonly||busy}}" aria-label="{{child.name}}更多操作">···</button>
         </view>

@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),c=require('../miniprogram/utils/core'),icons=require('../miniprogram/utils/category-icons');
+const d=c.empty();d.taxonomy.push({name:'餐厅',active:false,children:[{name:'其他',active:true}]},{name:'家居',active:true,children:[{name:'沙发',active:true},{name:'其他',active:true}]},{name:'自定义类目',active:true,children:[{name:'自定义项目',active:true},{name:'自定义项目二',active:true}]});
+d.entries.push({category:'旧分类',subcategory:'自定义项目',type:'expense'});
+const map=icons.build(d);assert.equal(map.size,new Set(map.values()).size,'所有一级、二级及历史分类的图标或文字徽标应全局唯一');
+assert.equal(c.icon({category:'养娃',subcategory:'玩具'},d),'🧸');assert.equal(c.icon({category:'餐饮',subcategory:'买菜'},d),'🥬');assert.equal(c.icon({category:'餐饮',subcategory:'外卖'},d),'🥡');assert.equal(c.icon({category:'交通',subcategory:'停车费'},d),'🅿️');
+assert.notEqual(c.icon({category:'医疗'},d),c.icon({category:'医疗',subcategory:'药品'},d));
+assert.notEqual(c.icon({category:'餐厅',subcategory:'其他'},d),c.icon({category:'家居',subcategory:'其他'},d));
+assert.ok(icons.isBadge(c.icon({category:'自定义类目'},d)));assert.ok('自定义类目'.startsWith(c.icon({category:'自定义类目'},d)));
+const reordered=c.clone(d);reordered.taxonomy.reverse();reordered.entries.reverse();for(const x of reordered.taxonomy){x.children.reverse();x.active=!x.active;}assert.deepEqual([...icons.build(reordered)],[...map],'排序与停用不改变图标');
+const row=c.decorate({category:'养娃',subcategory:'玩具',type:'expense',cents:100},d);assert.equal(row.icon,c.icon({category:'养娃',subcategory:'玩具'},d));assert.equal(row.iconBadge,false);
+console.log('PASS · 一级二级全局唯一、同名子类区分、具体语义、文字徽标、排序停用稳定及流水一致');
