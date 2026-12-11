@@ -28,7 +28,7 @@
       </view>
       <view wx:if="{{cat.expanded}}" class="category-children">
         <view wx:for="{{cat.children}}" wx:key="_index" wx:for-item="child" class="category-child-row {{!child.active?'category-child-inactive':''}}">
-          <view class="category-child-copy"><text class="category-child-marker"></text><view class="category-child-name">{{child.name}}<text wx:if="{{!child.active}}" class="category-child-state">已停用</text></view></view>
+          <view class="category-child-copy"><text class="category-child-symbol" aria-hidden="true">{{child.icon}}</text><view class="category-child-name">{{child.name}}<text wx:if="{{!child.active}}" class="category-child-state">已停用</text></view></view>
           <input class="category-order-input category-child-order" type="number" value="{{child.displayOrder}}" data-index="{{cat._index}}" data-child="{{child._index}}" data-order="{{child.displayOrder}}" bindblur="order" disabled="{{readonly||busy}}" maxlength="4" adjust-position="{{true}}" cursor-spacing="100" confirm-type="done" aria-label="{{child.name}}排序序号" />
           <button class="category-more" data-index="{{cat._index}}" data-child="{{child._index}}" bindtap="categoryActions" disabled="{{readonly||busy}}" aria-label="{{child.name}}更多操作">···</button>
         </view>

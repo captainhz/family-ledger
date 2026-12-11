@@ -1,1 +1,3 @@
 .privacy-mask{position:fixed;inset:0;background:#10231c88;z-index:20;display:flex;align-items:center;padding:36rpx}.privacy-mask .card{width:100%}
+
+.album-picker{width:100%;padding:20rpx 12rpx}.album-picker-title,.album-picker-count{display:block;white-space:nowrap}.album-picker-title{font-size:28rpx}.album-picker-count{font-size:24rpx;font-weight:400;margin-top:8rpx}

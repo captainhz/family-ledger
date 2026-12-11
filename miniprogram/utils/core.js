@@ -21,7 +21,19 @@ function endOnDay(key,day){return key+'-'+pad(Math.min(day,new Date(Date.UTC(Num
 function shifted(key,n){const d=new Date(Date.UTC(Number(key.slice(0,4)),Number(key.slice(5,7))-1+n,1));return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}`;}
 function periods(key,now=today()){const partial=key===now.slice(0,7),range=k=>({start:k+'-01',end:endOnDay(k,partial?Number(now.slice(8)):31)});return {current:range(key),previous:range(shifted(key,-1)),prior:range(String(Number(key.slice(0,4))-1)+key.slice(4)),partial};}
 function compare(data,a,b,metric='expense',filter={}){const one=r=>{const rows=financial(data,r.start,r.end,filter).filter(t=>metric==='income'?t.type==='income':t.type!=='income');return {value:totals(rows)[metric],count:rows.length,...r};};const current=one(a),base=one(b),delta=current.count&&base.count?current.value-base.value:null;const low=Math.min(0,current.value,base.value),high=Math.max(0,current.value,base.value),span=high-low||1,zero=-low/span*100;for(const item of [current,base]){item.left=Math.min(zero,(item.value-low)/span*100);item.width=Math.abs(item.value/span*100);item.money=item.count?money(item.value):'暂无记录';}return {current,base,zero,change:delta===null?(!current.count?'暂无本期记录':'暂无基期记录'):delta===0?'持平':`${delta>0?'↑ 增加':'↓ 减少'} ${money(Math.abs(delta))}${base.value>0?' · '+(Math.abs(delta)/base.value*100).toFixed(1)+'%':''}`};}
-function icon(t){const v=(t.subcategory||'')+t.category;return /玩具/.test(v)?'🧸':/奶粉|养娃|用品/.test(v)?'🍼':/工资|收入|奖金/.test(v)?'💰':/餐饮|买菜|外卖/.test(v)?'🍲':/饮料|咖啡/.test(v)?'☕':/交通|打车|停车/.test(v)?'🚙':/医疗|药/.test(v)?'💊':/居住|家居|物业/.test(v)?'🏠':/娱乐|电影/.test(v)?'🎬':'🛍️';}
+// Match the specific child first, then its parent; broad parent names must not swallow child icons.
+const categoryIcons=[
+ [/玩具|积木|公仔/,'🧸'],[/奶粉|奶瓶/,'🍼'],[/尿布|纸尿裤/,'🧷'],[/童装|婴儿服/,'👶'],
+ [/咖啡/,'☕'],[/饮料|奶茶|果汁/,'🧋'],[/水果/,'🍎'],[/买菜|蔬菜|食材/,'🥬'],[/外卖/,'🥡'],[/早餐|面包/,'🥐'],[/零食|甜品/,'🍪'],[/聚餐|餐厅|餐饮|吃饭/,'🍽️'],
+ [/公交|地铁/,'🚇'],[/打车|出租/,'🚕'],[/停车/,'🅿️'],[/加油|油费/,'⛽'],[/充电/,'🔋'],[/机票|飞机/,'✈️'],[/火车|高铁/,'🚄'],[/汽车|交通|养车/,'🚙'],
+ [/电费|水电/,'💡'],[/水费/,'🚰'],[/燃气/,'🔥'],[/物业/,'🏘️'],[/房租|房贷|居住/,'🏠'],[/装修|维修/,'🛠️'],[/家具|家居/,'🛋️'],[/家电/,'🔌'],
+ [/日用品|清洁|洗护/,'🧴'],[/衣服|服装|衣物/,'👕'],[/鞋/,'👟'],[/包包|箱包/,'👜'],[/美妆|护肤|美容/,'💄'],[/理发/,'💇'],[/数码|手机|电子/,'📱'],[/购物|百货/,'🛍️'],
+ [/药品|买药/,'💊'],[/医疗|看病|医院|体检/,'🩺'],[/保险/,'🛡️'],[/养娃|育儿|孩子/,'👶'],[/学费|教育|培训/,'🎓'],[/书|阅读/,'📚'],[/文具/,'✏️'],
+ [/电影/,'🎬'],[/游戏/,'🎮'],[/运动|健身/,'🏃'],[/旅行|旅游/,'🧳'],[/酒店|住宿/,'🏨'],[/娱乐/,'🎭'],[/会员|订阅/,'🎟️'],[/通讯|话费|宽带/,'📶'],[/宠物/,'🐾'],
+ [/工资|薪资/,'💼'],[/奖金|年终/,'🏅'],[/利息|理财|投资/,'📈'],[/兼职|副业/,'🧑‍💻'],[/红包/,'🧧'],[/礼物|礼品|人情/,'🎁'],[/收入/,'💰'],[/转账|转移|还款/,'↔️'],[/其他/,'🏷️']
+];
+function icon(t){for(const name of [t.subcategory,t.category]){if(!name)continue;const hit=categoryIcons.find(([pattern])=>pattern.test(name));if(hit)return hit[1];}return t.type==='income'?'💰':'🏷️';}
+
 function decorate(t,data){return {...t,amount:money(t.cents),sign:t.type==='income'||t.type==='refund'?'+':'−',icon:icon(t),channel:payment(t,data),categoryLabel:t.category+(t.subcategory?' / '+t.subcategory:'')};}
 function orders(data){return data.batches.flatMap(b=>(b.orders||[]).map(o=>({...o,batchId:b.id})));}
 function orderCandidates(data,o){return data.entries.filter(t=>t.type==='expense'&&t.cents===o.cents&&t.member===o.member&&(t.currency||'CNY')===(o.currency||'CNY')&&!(t.orderEvidence||[]).length).sort((a,b)=>Math.abs(Date.parse(a.date)-Date.parse(o.date))-Math.abs(Date.parse(b.date)-Date.parse(o.date)));}

@@ -1,0 +1,20 @@
+// Exercise filters across totals, comparison, grouping and historical flow with synthetic data.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const c=require('../miniprogram/utils/core'),d=c.empty('甲');d.members.push('乙');
+const e=(id,cents,extra={})=>({id,cents,type:'expense',status:'posted',date:'2026-12-02',category:'餐饮',subcategory:'买菜',name:id,member:'甲',paymentChannel:'微信',...extra});
+d.entries=[e('buy',10000),e('refund',2000,{type:'refund'}),e('income',30000,{type:'income',category:'工资'}),e('other-member',99999,{member:'乙'}),e('other-channel',88888,{paymentChannel:'支付宝'}),e('pending',77777,{status:'pending'}),e('repay',66666,{type:'transfer'}),e('prior',15000,{date:'2026-11-02'}),e('older',55555,{date:'2025-12-02'})];
+let page,route;const core={...c,today:()=> '2026-12-11',periods:key=>c.periods(key,'2026-12-11')};
+const p={store:{snapshot:()=>({data:d,user:{username:'甲',role:'owner'}})},core,years:()=>['2026','2025']};
+vm.runInNewContext(fs.readFileSync('miniprogram/pages/stats/stats.js','utf8'),{Page:x=>page=x,require:n=>n==='../../utils/page'?p:{},wx:{navigateTo:o=>route=o.url}});
+page.data=c.clone(page.data);page.setData=function(x){Object.assign(this.data,x);};
+page.setData({year:'2026',mon:11,memberIndex:1,channelIndex:2});page.render();
+assert.equal(page.data.expense,'¥80.00');assert.equal(page.data.income,'¥300.00');assert.equal(page.data.rows.length,3);
+const select=(field,value)=>page.select({currentTarget:{dataset:{field}},detail:{value}});
+select('typeIndex',1);assert.equal(page.data.rows.length,2);assert.equal(page.data.income,'¥0.00');assert.equal(page.data.mom.base.value,15000);assert.equal(page.data.groups[0].amount,'¥80.00');
+select('typeIndex',2);assert.equal(page.data.metric,'income');assert.equal(page.data.rows.length,1);assert.equal(page.data.groups[0].name,'工资');assert.equal(page.data.groups[0].amount,'¥300.00');
+page.metric({currentTarget:{dataset:{value:'expense'}}});assert.equal(page.data.metric,'income');
+select('typeIndex',0);select('year',1);assert.equal(page.data.rows.length,1);assert.equal(page.data.rows[0].id,'older');
+page.edit({currentTarget:{dataset:{id:'older'}}});assert.equal(route,'/pages/entry/entry?id=older');
+for(const [parent,child,expected] of [['餐饮','饮料咖啡','☕'],['餐饮','外卖','🥡'],['餐饮','买菜','🥬'],['养娃','玩具','🧸'],['交通','停车费','🅿️'],['日用购物','家居','🛋️'],['居住','物业','🏘️']])assert.equal(c.icon({category:parent,subcategory:child}),expected);
+assert.equal(c.icon({category:'交通',subcategory:'自定义出行'}),'🚙');assert.equal(c.icon({category:'自定义分类'}),'🏷️');
+console.log('PASS · 统计筛选一致性、退款冲减、历史流水、类型与图表联动、二级图标优先及父类回退');

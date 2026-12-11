@@ -34,3 +34,5 @@
 .category-order-input{min-width:44px;min-height:44px}.category-more{min-width:44px;min-height:44px}.category-new,.category-add-child{min-height:44px}
 
 .invite-code{display:block;font-weight:600;word-break:break-all;user-select:text;-webkit-user-select:text}
+
+.category-child-symbol{flex:none;width:42rpx;font-size:30rpx;line-height:1.5;text-align:center}
