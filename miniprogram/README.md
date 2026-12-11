@@ -1,13 +1,13 @@
-# 家庭记账 · 微信小程序 v0.1.2
+# 家庭记账 · 微信小程序 v0.1.3
 
 这是原生微信小程序工程，使用 WXML、WXSS、JavaScript，没有 web-view，不需要 npm 构建。此版本仅连接在线服务，已移除演示入口、虚构账目与模拟识别逻辑。现有 HTML5 线上版本保持 v0.12.1，服务器后端已部署 v0.12.2，微信私有密钥配置已生效。此小程序更新包尚需重新编译上传。
 
 ## 导入和上传
 
-1. 解压 `family-ledger-miniprogram-v0.1.2.zip`，在微信开发者工具中导入 `family-ledger-miniprogram/` 文件夹。
+1. 解压 `family-ledger-miniprogram-v0.1.3.zip`，在微信开发者工具中导入 `family-ledger-miniprogram/` 文件夹。
 2. 工程 AppID 已填写 `wxc03b03548b45ad81`，服务预置为 `https://mini-program.hzmsph.com`。无需在登录页填写服务地址。
 3. 在小程序公众平台将上述 HTTPS 根域名加入 **request 合法域名**。保持工程 `urlCheck: true`，正式使用不依赖关闭域名校验。
-4. 编译、真机预览后上传版本 v0.1.2。普通 ZIP 是源码更新包，需要开发者工具编译上传，不是微信后台直接发布包。
+4. 编译、真机预览后上传版本 v0.1.3。普通 ZIP 是源码更新包，需要开发者工具编译上传，不是微信后台直接发布包。
 5. 完成服务类目、隐私保护指引等资料后再提交审核。此工具未代为完成真机验收、微信上传或审核发布。
 
 ## 微信绑定与自动登录
@@ -58,8 +58,14 @@ node scripts/check-miniprogram.cjs
 
 参考：[微信小程序登录](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/login.html)、[code2Session](https://developers.weixin.qq.com/miniprogram/dev/api-backend/open-api/login/auth.code2Session.html)。
 
-## v0.1.2 真机网络诊断
+## v0.1.3 真机网络诊断
 
 登录页新增“检测连接”，显示服务可达性与微信启用状态。网络失败分为 request 合法域名缺失、TLS/证书失败、域名解析、超时、断网、前后台中断；平台返回数字错误码时一并展示。不输出密码、Cookie 或密钥，不关闭合法域名及 TLS 校验。
 
 已从公网确认服务健康、微信启用、TLS 1.2/1.3 与完整证书链。仍需核实该 AppID 的 request 合法域名是否包含 `https://mini-program.hzmsph.com`；网页可打开并不代表微信已允许此域名。修改域名配置后关闭并重开小程序，必要时重新编译上传。若仍失败，请提供本版“检测连接”的提示。
+
+## v0.1.3 手机分类管理布局
+
+分类使用单列折叠卡片，默认只展开第一项；名称、收支类型和二级数量分层显示。序号输入和更多菜单各自保留至少 44 逻辑像素触控区域，长名称可换行，不与序号或菜单挤在一起。停用项集中排在末尾。新增一级分类表单按需展开；二级列表底部可添加子类；停用、启用和删除移至原生操作菜单，删除仍需确认。直接修改序号仍可排序，值未改变时不发起保存。
+
+分类交互回归、原有小程序业务与网络诊断测试、微信官方模板/样式编译已通过。尚未进行 iPhone 18 Pro 真机视觉验收，也没有由本工具上传或发布到微信。

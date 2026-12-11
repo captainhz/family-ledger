@@ -1,1 +1,34 @@
-/* Shared mobile styles are defined in app.wxss. */
+/* Category layout stays within a phone viewport, including enlarged text. */
+.category-toolbar{display:flex;align-items:center;gap:20rpx;justify-content:space-between;margin:8rpx 0 28rpx}
+.category-intro{flex:1;min-width:0}.category-intro .muted{margin-top:6rpx}
+.category-new{flex:none;min-height:88rpx;padding:20rpx 24rpx;border-radius:22rpx;font-size:26rpx}
+.category-column-hint{display:flex;justify-content:space-between;gap:20rpx;padding:0 8rpx 12rpx;color:#849087;font-size:22rpx}
+.category-card{background:#fff;border:1rpx solid #e1e8e2;border-radius:26rpx;margin:0 0 18rpx;overflow:hidden}
+.category-parent-row,.category-child-row{display:flex;align-items:center;gap:8rpx;padding:14rpx 10rpx 14rpx 20rpx;min-width:0}
+.category-heading{display:flex;align-items:center;gap:16rpx;flex:1;min-width:0;padding:10rpx 0;min-height:92rpx;border-radius:0;background:transparent;text-align:left;font-weight:400}
+.category-heading::after,.category-more::after,.category-add-child::after{border:0}
+.category-symbol{display:flex;align-items:center;justify-content:center;flex:none;width:66rpx;height:66rpx;border-radius:20rpx;background:#f0f3eb;font-size:32rpx}
+.category-symbol-income{background:#e9f2ec}.category-heading-copy{flex:1;min-width:0}
+.category-name{font-size:30rpx;font-weight:650;line-height:1.4;overflow-wrap:anywhere;word-break:break-all}
+.category-meta{margin-top:5rpx;color:#7a877e;font-size:22rpx;line-height:1.5;white-space:normal}
+.category-chevron{flex:none;color:#8a998f;font-size:30rpx;width:28rpx;text-align:center;transform:rotate(-90deg)}
+.category-chevron-open{transform:rotate(0)}
+.category-order-input{flex:0 0 76rpx;width:76rpx;min-width:76rpx;height:88rpx;min-height:88rpx;padding:0 4rpx;text-align:center;font-size:28rpx;font-weight:600;color:#315a48;border-radius:18rpx;background:#f5f8f4;border:1rpx solid #e3ebe0}
+.category-more{display:flex;align-items:center;justify-content:center;flex:0 0 88rpx;width:88rpx;min-height:88rpx;padding:0;border-radius:18rpx;background:transparent;color:#6b7e71;font-size:32rpx;letter-spacing:3rpx}
+.category-children{border-top:1rpx solid #edf1eb;padding:0 10rpx 12rpx 20rpx;background:#fcfdfb}
+.category-child-row{padding:12rpx 0;min-height:112rpx;border-bottom:1rpx solid #edf1eb}
+.category-child-copy{display:flex;align-items:flex-start;gap:16rpx;flex:1;min-width:0;padding-left:18rpx}
+.category-child-marker{flex:none;width:10rpx;height:10rpx;margin-top:18rpx;border-radius:50%;background:#b8caba}
+.category-child-name{flex:1;min-width:0;font-size:28rpx;line-height:1.55;overflow-wrap:anywhere;word-break:break-all}
+.category-child-state{display:block;color:#8a928b;font-size:22rpx}.category-child-order{font-weight:400;background:#fff}
+.category-add-child{width:100%;min-height:88rpx;margin-top:8rpx;padding:20rpx 16rpx;background:transparent;color:#2f6b57;text-align:left;font-size:26rpx;font-weight:500}
+.category-no-children{padding:26rpx 18rpx 8rpx;font-size:24rpx;color:#89958b}
+.category-inactive-heading{margin:36rpx 8rpx 16rpx;font-size:24rpx;color:#889088}
+.category-card-inactive .category-symbol{background:#f1f2f0}.category-card-inactive .category-name,.category-child-inactive .category-child-name{color:#7c887f}
+.category-tip{font-size:23rpx;line-height:1.7;color:#7d8980;margin:20rpx 8rpx 28rpx}
+.category-create{margin:0 0 28rpx;padding:24rpx}.category-create-fields{display:flex;gap:16rpx;align-items:center;margin:24rpx 0 20rpx}
+.category-name-input{flex:1;min-width:0}.category-kind-picker{flex:0 0 156rpx;min-width:0}.category-kind-picker .select{padding:20rpx 14rpx;text-align:center;font-size:26rpx}
+.category-create-save{width:100%}
+@media (max-width:350px){.category-symbol{width:54rpx;height:54rpx;font-size:28rpx;border-radius:16rpx}.category-heading{gap:10rpx}.category-parent-row{padding-left:16rpx}.category-meta{font-size:23rpx}.category-order-input{flex-basis:72rpx;min-width:72rpx;width:72rpx}.category-create-fields{flex-wrap:wrap}.category-name-input{flex-basis:100%}}
+/* Keep editable numbers and menus at least 44 logical pixels on small iPhones. */
+.category-order-input{min-width:44px;min-height:44px}.category-more{min-width:44px;min-height:44px}.category-new,.category-add-child{min-height:44px}
