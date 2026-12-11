@@ -1,0 +1,1 @@
+<view class="launch-page"><view class="launch-symbol" aria-hidden="true">¥</view><view wx:if="{{!error}}" class="launch-progress"><view class="launch-spinner" aria-hidden="true"></view><text>正在打开账本…</text></view><block wx:else><view class="launch-error">{{error}}</view><button class="quiet" bindtap="retry">重新打开</button></block></view>

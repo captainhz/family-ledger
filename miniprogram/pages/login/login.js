@@ -1,13 +1,16 @@
 const {store,run}=require('../../utils/page');
 const config=require('../../config');
 Page({
- data:{version:config.version,connectionResult:'',url:'',showServiceAddress:!config.baseUrl,username:'',password:'',invite:'',mode:'login',busy:false,error:'',wechatEnabled:false,bindWechat:false,note:''},
- async onLoad(options){
+ data:{showForm:false,version:config.version,connectionResult:'',url:'',showServiceAddress:!config.baseUrl,username:'',password:'',invite:'',mode:'login',busy:false,error:'',wechatEnabled:false,bindWechat:false,note:''},
+ async onLoad(options={}){
   if(store.snapshot().user){wx.switchTab({url:'/pages/book/book'});return;}
-  this.setData({url:config.baseUrl||store.snapshot().baseUrl,invite:options.invite||'',mode:options.invite?'join':'login',busy:true,note:'正在连接账本服务…'});
+  if(!options.invite&&options.manual!=='1'&&store.canAutoLogin()){
+   wx.reLaunch({url:'/pages/launch/launch'});return;
+  }
+  const app=getApp(),notice=app.loginNotice||'';app.loginNotice='';
+  this.setData({showForm:true,url:config.baseUrl||store.snapshot().baseUrl,invite:options.invite||'',mode:options.invite?'join':'login',busy:true,note:'正在连接账本服务…'});
   try{
-   const status=await store.wechatStatus();this.setData({wechatEnabled:status.enabled,note:status.enabled?'首次使用请登录账本账号并绑定微信。':'使用现有账号登录；微信快捷登录待管理员启用。'});
-   if(status.enabled&&!options.invite&&store.canAutoLogin())await this.loginWithWechat();
+   const status=await store.wechatStatus();this.setData({wechatEnabled:status.enabled,note:notice||(status.enabled?'首次使用请登录账本账号并绑定微信。':'使用现有账号登录；微信快捷登录待管理员启用。')});
   }catch(e){this.setData({note:e.message||'暂时无法连接账本服务，请检测连接后重试。'});}
   finally{this.setData({busy:false});}
  },

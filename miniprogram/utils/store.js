@@ -1,13 +1,13 @@
 const api=require('./api'),c=require('./core');
-let data=c.empty(),base={},user=null,revision=0,busy=false,pending=null,timer=null,baseUrl='',skipAutoLogin=false;
+let data=c.empty(),base={},user=null,revision=0,busy=false,pending=null,timer=null,baseUrl='',skipAutoLogin=false,authFlight=null;
 function init(){baseUrl=api.defaultBase||wx.getStorageSync('family-ledger-service-url')||'';if(baseUrl){try{api.configure(baseUrl);}catch{baseUrl='';}}}
 function snapshot(){return {data,user,revision,busy,pending,baseUrl};}
-function requireLogin(){if(!user){wx.reLaunch({url:'/pages/login/login'});return false;}return true;}
-async function refresh(){if(!user||busy||pending)return;busy=true;try{const me=await api.request('me');api.setCSRF(me.csrf);const remote=await api.request('ledger');user=me;revision=remote.revision;base=c.clone(remote.data||{});data=remote.data||c.empty(user.username);}catch(e){if(e.status===401){api.clear();user=null;data=c.empty();wx.reLaunch({url:'/pages/login/login'});}throw e;}finally{busy=false;}}
+function requireLogin(){if(!user){wx.reLaunch({url:'/pages/launch/launch'});return false;}return true;}
+async function refresh(knownUser=null,redirectOnExpiry=true){if(!user||busy||pending)return;busy=true;try{const me=knownUser||await api.request('me');api.setCSRF(me.csrf);const remote=await api.request('ledger');user=me;revision=remote.revision;base=c.clone(remote.data||{});data=remote.data||c.empty(user.username);}catch(e){if(e.status===401){api.clear();user=null;data=c.empty();if(redirectOnExpiry)wx.reLaunch({url:'/pages/launch/launch'});}throw e;}finally{busy=false;}}
 async function login(url,username,password,invite,register=false){
  if(busy||pending)throw Error('请先处理当前同步状态');api.configure(url);baseUrl=api.validateBase(url);skipAutoLogin=false;api.clear();
  await api.request(register?'register':'login','POST',{username,password,...(invite?{invite,joinFamily:true}:{})});
- user=await api.request('me');api.setCSRF(user.csrf);try{await refresh();}catch(e){user=null;api.clear();throw e;}
+ user=await api.request('me');api.setCSRF(user.csrf);try{await refresh(user,false);}catch(e){user=null;api.clear();throw e;}
  wx.setStorageSync('family-ledger-service-url',baseUrl);
 }
 function canEdit(){if(!user)throw Error('请先登录');if(user.role==='viewer')throw Error('当前为只读成员');if(busy)throw Error('正在同步，请稍候');if(pending)throw Error('有未确认同步的修改，请到数据页面重试或导出副本');}
@@ -27,7 +27,7 @@ async function wechatLogin(){
  api.clear();const result=await api.request('wechat/login','POST',{code});
  if(result.needsBinding)return false;
  user=await api.request('me');api.setCSRF(user.csrf);
- try{await refresh();}catch(e){user=null;api.clear();throw e;}
+ try{await refresh(user,false);}catch(e){user=null;api.clear();throw e;}
  skipAutoLogin=false;return true;
 }
 async function bindWeChat(password){
@@ -40,5 +40,12 @@ async function unbindWeChat(password){
  api.clear();user=null;data=c.empty();base={};skipAutoLogin=true;
  wx.reLaunch({url:'/pages/login/login'});
 }
+function resumeSession(){
+ if(user)return Promise.resolve(true);
+ if(skipAutoLogin)return Promise.resolve(false);
+ if(authFlight)return authFlight;
+ authFlight=wechatLogin().finally(()=>{authFlight=null;});
+ return authFlight;
+}
 function canAutoLogin(){return !skipAutoLogin;}
-module.exports={init,snapshot,requireLogin,refresh,login,save,retry,discardPending,logout,startPolling,stopPolling,canEdit,model,recognize,wechatStatus,wechatLogin,bindWeChat,unbindWeChat,canAutoLogin,request:api.request};
+module.exports={init,snapshot,requireLogin,refresh,login,save,retry,discardPending,logout,startPolling,stopPolling,canEdit,model,recognize,wechatStatus,wechatLogin,resumeSession,bindWeChat,unbindWeChat,canAutoLogin,request:api.request};

@@ -1,8 +1,8 @@
 // Real SQLite/HTTP integration through a wx.request adapter, no production data.
 const assert=require('node:assert/strict');
 if(!process.argv[2]){console.log('SKIP · 由 test_miniprogram.py 启动临时接口联调');process.exit(0);}
-const origin=process.argv[2],saved=new Map();let loseNextPatch=false,wxCode=0;
-global.wx={login:options=>options.success({code:"wx-code-"+(++wxCode)}),getStorageSync:k=>saved.get(k),setStorageSync:(k,v)=>saved.set(k,v),reLaunch(){},request(options){(async()=>{const r=await fetch(options.url,{method:options.method,headers:options.header,body:options.data?JSON.stringify(options.data):undefined});const data=await r.json();if(loseNextPatch&&options.method==='PATCH'){loseNextPatch=false;options.fail({errMsg:'simulated lost response'});return;}options.success({statusCode:r.status,data,cookies:r.headers.get('set-cookie')?[r.headers.get('set-cookie')]:[],header:Object.fromEntries(r.headers)});})().catch(options.fail);}};
+const origin=process.argv[2],saved=new Map();let loseNextPatch=false,wxCode=0;const requestPaths=[];
+global.wx={login:options=>options.success({code:"wx-code-"+(++wxCode)}),getStorageSync:k=>saved.get(k),setStorageSync:(k,v)=>saved.set(k,v),reLaunch(){},request(options){requestPaths.push(new URL(options.url).pathname);(async()=>{const r=await fetch(options.url,{method:options.method,headers:options.header,body:options.data?JSON.stringify(options.data):undefined});const data=await r.json();if(loseNextPatch&&options.method==='PATCH'){loseNextPatch=false;options.fail({errMsg:'simulated lost response'});return;}options.success({statusCode:r.status,data,cookies:r.headers.get('set-cookie')?[r.headers.get('set-cookie')]:[],header:Object.fromEntries(r.headers)});})().catch(options.fail);}};
 const store=require('../miniprogram/utils/store'),c=require('../miniprogram/utils/core'),api=require('../miniprogram/utils/api'),importer=require('../miniprogram/utils/importer');
 (async()=>{
  assert.throws(()=>api.validateBase('https://example.com/path'));assert.throws(()=>api.validateBase('https://secret@example.com'));assert.throws(()=>api.validateBase('http://example.com'));assert.equal(api.validateBase(origin+'/'),origin);
@@ -18,7 +18,9 @@ const store=require('../miniprogram/utils/store'),c=require('../miniprogram/util
  assert.equal((await store.wechatStatus()).enabled,true);
  await store.bindWeChat('Aa123456');assert.equal(store.snapshot().user.wechatBound,true);
  await store.logout();assert.equal(store.canAutoLogin(),false);
+ const beforeWechatLogin=requestPaths.length;
  assert.equal(await store.wechatLogin(),true);assert.equal(store.canAutoLogin(),true);
+ assert.deepEqual(requestPaths.slice(beforeWechatLogin),['/api/wechat/login','/api/me','/api/ledger']);
  assert.equal(store.snapshot().user.username,'native_owner');assert.equal(store.snapshot().data.entries.length,2);
  await store.unbindWeChat('Aa123456');assert.equal(store.snapshot().user,null);assert.equal(store.canAutoLogin(),false);
  assert.equal(await store.wechatLogin(),false);assert.equal(store.snapshot().user,null);

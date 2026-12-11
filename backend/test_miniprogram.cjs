@@ -24,7 +24,7 @@ const loginStore={snapshot:()=>({baseUrl:'https://obsolete.example.com',user:nul
 vm.runInNewContext(fs.readFileSync('miniprogram/pages/login/login.js','utf8'),{
  Page:definition=>loginPage=definition,
  require:name=>name==='../../utils/page'?{store:loginStore,run:()=>{}}:require('../miniprogram/config'),
- wx:{}
+ wx:{},getApp:()=>({})
 });
 loginPage.setData=function(update){Object.assign(this.data,update);};
 loginPage.onLoad({invite:'FAMILY-INVITE'});
