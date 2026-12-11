@@ -1,0 +1,22 @@
+<view class="page about-page">
+  <view class="about-brand">
+    <view class="about-mark"><image src="/assets/ledger-pen.png" mode="aspectFit" aria-label="家庭记账" /></view>
+    <view class="title">家庭记账</view>
+    <view class="about-tagline">把每一笔，记在一起。</view>
+    <text class="pill">当前版本 v{{version}}</text>
+  </view>
+  <view class="card">
+    <view class="h2">一家人的共同账本</view>
+    <view class="about-copy">一起记录收入与支出，看清钱花在哪里，也把一家人的生活安排得更从容。</view>
+    <view class="about-feature"><text class="feature-title">共同记录</text><text class="muted">家庭成员共享账本，按成员权限查看和编辑。</text></view>
+    <view class="about-feature"><text class="feature-title">截图记账</text><text class="muted">从相册分批选择支付账单、平台订单截图，累计最多15张；通过配置的模型提取信息，再人工核对分类和重复记录。</text></view>
+    <view class="about-feature"><text class="feature-title">看懂收支</text><text class="muted">按月份、年度查看收支和分类统计，比较同比、环比变化。</text></view>
+  </view>
+  <view class="card">
+    <view class="h2">数据与隐私</view>
+    <view class="about-copy">账本在线保存在服务器，同一家庭成员可以查看共享账目。图片识别前会请求确认，截图由服务器发送给你配置的模型服务处理，请留意图片中的敏感信息。</view>
+    <view class="about-copy">只访问你主动选择的相册图片，不调用摄像头。密码、会话、账本和模型 Key 不写入小程序本地持久存储。</view>
+    <view class="about-copy">在“我的 → 数据与备份”可导出账本副本；使用在线记账和图片识别需要网络连接。</view>
+  </view>
+  <view class="foot about-foot">识别结果可能有误，请在确认入账前核对金额、日期与分类。</view>
+</view>

@@ -8,7 +8,8 @@
     "pages/entry/entry",
     "pages/review/review",
     "pages/stats/stats",
-    "pages/manage/manage"
+    "pages/manage/manage",
+    "pages/about/about"
   ],
   "window": {
     "navigationBarTitleText": "家庭记账",
