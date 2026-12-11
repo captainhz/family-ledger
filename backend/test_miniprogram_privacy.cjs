@@ -3,7 +3,7 @@ const privacy=require('../miniprogram/utils/media-privacy');
 let task;let page,requireFailure=null,chooseFailure=null,selectedCount=0,prepared=0;
 const existing={path:'existing',data:'private-existing'},originalResult={name:'保留的识别结果'};
 const p={store:{canEdit(){}},core:{},confirm:async()=>true,run(page,fn){task=fn().catch(e=>page.setData({error:e.message}));return task;}};
-const wx={requirePrivacyAuthorize:options=>requireFailure?options.fail(requireFailure):options.success({}),chooseMedia:options=>{selectedCount++;if(chooseFailure)options.fail(chooseFailure);else options.success({tempFiles:[{size:12,tempFilePath:'new'}]});}};
+const wx={requirePrivacyAuthorize:options=>requireFailure?options.fail(requireFailure):options.success({}),chooseMedia:options=>{assert.deepEqual(Array.from(options.sourceType),['album']);assert.deepEqual(Array.from(options.mediaType),['image']);selectedCount++;if(chooseFailure)options.fail(chooseFailure);else options.success({tempFiles:[{size:12,tempFilePath:'new'}]});}};
 vm.runInNewContext(fs.readFileSync('miniprogram/pages/import/import.js','utf8'),{
  Page:x=>page=x,require:name=>name==='../../utils/page'?p:name==='../../utils/images'?{prepare:async path=>{prepared++;return {path};}}:name==='../../utils/media-privacy'?privacy:{},wx
 });

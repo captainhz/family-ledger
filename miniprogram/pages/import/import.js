@@ -5,7 +5,7 @@ Page({data:{busy:false,error:'',shots:[],results:[],members:[],memberIndex:0,pri
  this.setData({privacyConfigMissing:false});
  try{
   if(wx.requirePrivacyAuthorize)await new Promise((resolve,reject)=>wx.requirePrivacyAuthorize({success:resolve,fail:reject}));
-  const selected=await new Promise((resolve,reject)=>wx.chooseMedia({count:Math.min(9,15-this.shots.length),mediaType:['image'],sourceType:['album','camera'],sizeType:['original'],success:resolve,fail:reject}));
+  const selected=await new Promise((resolve,reject)=>wx.chooseMedia({count:Math.min(9,15-this.shots.length),mediaType:['image'],sourceType:['album'],sizeType:['original'],success:resolve,fail:reject}));
   const prepared=[];
   for(const f of selected.tempFiles){if(f.size>20*1024*1024)throw Error('每张截图最多 20 MB');prepared.push(await images.prepare(f.tempFilePath));}
   this.shots.push(...prepared);this.results=[];this.render();
