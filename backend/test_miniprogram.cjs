@@ -33,7 +33,8 @@ assert.equal(loginPage.data.showServiceAddress,false);
 assert.equal(loginPage.data.mode,'join');
 assert.equal(loginPage.data.invite,'FAMILY-INVITE');
 assert.equal(typeof loginPage.demo,'undefined');
-assert.equal(require('../miniprogram/utils/store').enterDemo,undefined);
+assert.equal(typeof require('../miniprogram/utils/store').enterDemo,'function');
+assert.equal(typeof require('../miniprogram/utils/store').exitDemo,'function');
 assert.equal(JSON.parse(fs.readFileSync('miniprogram/project.config.json')).appid,'wxc03b03548b45ad81');
 assert.ok(!fs.readFileSync('miniprogram/pages/login/login.wxml','utf8').includes('本地演示'));
 
