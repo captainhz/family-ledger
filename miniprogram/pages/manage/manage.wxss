@@ -32,3 +32,5 @@
 @media (max-width:350px){.category-symbol{width:54rpx;height:54rpx;font-size:28rpx;border-radius:16rpx}.category-heading{gap:10rpx}.category-parent-row{padding-left:16rpx}.category-meta{font-size:23rpx}.category-order-input{flex-basis:72rpx;min-width:72rpx;width:72rpx}.category-create-fields{flex-wrap:wrap}.category-name-input{flex-basis:100%}}
 /* Keep editable numbers and menus at least 44 logical pixels on small iPhones. */
 .category-order-input{min-width:44px;min-height:44px}.category-more{min-width:44px;min-height:44px}.category-new,.category-add-child{min-height:44px}
+
+.invite-code{display:block;font-weight:600;word-break:break-all;user-select:text;-webkit-user-select:text}
