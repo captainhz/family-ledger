@@ -36,3 +36,7 @@
 .invite-code{display:block;font-weight:600;word-break:break-all;user-select:text;-webkit-user-select:text}
 
 .category-child-symbol{flex:none;width:42rpx;font-size:30rpx;line-height:1.5;text-align:center}
+
+.category-symbol.category-graphic{font-size:28rpx;min-height:44px}.category-child-symbol.category-graphic{font-size:24rpx;min-width:66rpx;min-height:44px;display:flex;align-items:center;justify-content:center}.icon-picker-mask{position:fixed;inset:0;z-index:30;background:#10231c88;display:flex;align-items:flex-end;padding:20rpx 20rpx calc(20rpx + env(safe-area-inset-bottom))}.icon-picker-panel{width:100%;margin:0;min-width:0}.icon-picker-scroll{height:56vh;margin-top:20rpx}.icon-picker-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12rpx}.icon-choice{font-size:32rpx;letter-spacing:0;padding:18rpx 2rpx;min-height:96rpx}
+
+.icon-picker-grid{display:flex;flex-wrap:wrap;gap:12rpx}.icon-choice{display:flex;align-items:center;justify-content:center;flex:0 0 calc(25% - 9rpx);width:calc(25% - 9rpx);min-width:0;margin:0;height:96rpx;line-height:1;overflow:visible}

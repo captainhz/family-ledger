@@ -6,7 +6,7 @@ const routes=[];
 const store={init(){},startPolling(){},stopPolling(){},canAutoLogin:()=>allowed,snapshot:()=>({user,baseUrl:'https://old.example.com'}),resumeSession(){attempts++;return new Promise((r,j)=>{resolveAuth=r;rejectAuth=j;});},wechatStatus:async()=>({enabled:true})};
 const wx={switchTab:r=>routes.push(r.url),reLaunch:r=>routes.push(r.url)};
 vm.runInNewContext(fs.readFileSync('miniprogram/app.js','utf8'),{App:x=>app=x,require:()=>store});
-function makeLaunch(){vm.runInNewContext(fs.readFileSync('miniprogram/pages/launch/launch.js','utf8'),{Page:x=>launch=x,require:()=>store,getApp:()=>app,wx});launch.setData=function(x){Object.assign(this.data,x);};return launch;}
+function makeLaunch(){vm.runInNewContext(fs.readFileSync('miniprogram/pages/launch/launch.js','utf8'),{Page:x=>launch=x,require:name=>name==='../../utils/preview'?require('../miniprogram/utils/preview'):store,getApp:()=>app,wx});launch.setData=function(x){Object.assign(this.data,x);};return launch;}
 (async()=>{
  app.onLaunch({path:'pages/launch/launch',query:{}});assert.equal(attempts,1);
  let page=makeLaunch(),ready=page.onLoad({});assert.equal(attempts,1);assert.deepEqual(routes,[]);
