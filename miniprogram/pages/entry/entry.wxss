@@ -1,1 +1,7 @@
-/* Shared mobile styles are defined in app.wxss. */
+/* Equal side columns keep the ledger symbol centered between the actions. */
+.entry-topbar{display:grid;grid-template-columns:minmax(0,1fr) 88rpx minmax(0,1fr);align-items:center;gap:24rpx}
+.entry-topbar>.entry-action{width:100%;max-width:180rpx;min-width:0;min-height:44px;padding:22rpx 18rpx;white-space:nowrap}
+.entry-topbar>.entry-action:first-child{justify-self:start}
+.entry-topbar>.entry-action:last-child{justify-self:end}
+.entry-symbol{display:flex;align-items:center;justify-content:center;width:88rpx;height:88rpx;border-radius:24rpx;background:#eaf1eb;border:1rpx solid #dce8de}
+.entry-symbol-image{display:block;width:52rpx;height:52rpx}

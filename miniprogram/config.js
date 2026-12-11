@@ -1,2 +1,2 @@
 // No AppSecret, API key, password or ledger data belongs in this file.
-module.exports = {version:'0.1.4', baseUrl:'https://mini-program.hzmsph.com'};
+module.exports = {version:'0.1.5', baseUrl:'https://mini-program.hzmsph.com'};
