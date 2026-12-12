@@ -46,3 +46,8 @@ private-data/
 # Local mini program configuration and generated source bundles
 **/project.private.config.json
 dist/
+
+# Local design previews containing verified household category data
+/全部新设计图标预览.html
+/分类图标新版方案预览.html
+/分类图标优化方案-v2-2026-12-12.md

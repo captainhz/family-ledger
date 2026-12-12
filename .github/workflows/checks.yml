@@ -32,3 +32,6 @@ jobs:
           python3 backend/test_miniprogram.py
           python3 backend/test_wechat_auth.py
           python3 backend/test_wechat_configure.py
+
+      - name: Local category preview sync checks
+        run: python3 backend/test_category_preview_sync.py
