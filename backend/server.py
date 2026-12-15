@@ -72,6 +72,7 @@ def init_db():
         db.execute("CREATE TABLE IF NOT EXISTS vision_test_attempts(household_id TEXT PRIMARY KEY, started INTEGER NOT NULL)")
         store.init_store(db)
         store.migrate(db)
+        store.compact_receipts(db)
 
 
 class APIError(Exception):
@@ -298,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.command != "GET" and self.headers.get("Origin") != PUBLIC_ORIGIN:
                 raise APIError(403, "请求来源不匹配")
             with connect() as db:
-                if self.path in ("/api/register", "/api/login", "/api/wechat/login", "/api/wechat/bind", "/api/wechat/unbind") and self.command == "POST":
+                if urlsplit(self.path).path in ("/api/register", "/api/login", "/api/wechat/login", "/api/wechat/bind", "/api/wechat/unbind") and self.command == "POST":
                     self.rate_limit(db)
                     db.commit()
                 result, cookie = self.route(db)
@@ -317,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, db):
         path, method = urlsplit(self.path).path, self.command
         if path == "/api/health" and method == "GET":
-            return {"ok": True, "database": "sqlite", "version": "0.12.2"}, None
+            return {"ok": True, "database": "sqlite", "version": "0.12.3"}, None
         if path == "/api/setup-status" and method == "GET":
             return {"needsSetup": db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None}, None
         if path in ("/api/register", "/api/login") and method == "POST":
@@ -504,7 +505,8 @@ class Handler(BaseHTTPRequestHandler):
                 if previous:
                     if previous["payload_hash"] != payload_hash:
                         raise APIError(409, "请求标识已用于其他修改")
-                    return json.loads(previous["result"]), None
+                    receipt = json.loads(previous["result"])
+                    return {"revision": row["revision"], "data": current, "committedRevision": receipt["revision"]}, None
                 operations = body.get("operations")
                 if not isinstance(operations, list) or len(operations) > 20000 or not all(isinstance(op, dict) for op in operations):
                     raise APIError(400, "修改列表无效")
@@ -528,8 +530,10 @@ class Handler(BaseHTTPRequestHandler):
                        (household_id, user["id"], "patch" if method == "PATCH" else "save", row["revision"] + 1, int(time.time())))
             result = {"revision": row["revision"] + 1, "data": data}
             if method == "PATCH":
+                result["committedRevision"] = row["revision"] + 1
+            if method == "PATCH":
                 db.execute("INSERT INTO sync_requests VALUES(?,?,?,?,?)",
-                           (household_id, user["id"], request_id, payload_hash, store.encoded(result)))
+                           (household_id, user["id"], request_id, payload_hash, store.receipt(row["revision"] + 1)))
             return result, None
         if path == "/api/invites" and method == "POST":
             if user["role"] != "owner":

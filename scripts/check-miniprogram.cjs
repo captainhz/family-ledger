@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'../miniprogram');
 function walk(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(dir,e.name)):[path.join(dir,e.name)]);}
-const files=walk(root);for(const file of files){if(file.endsWith('.json'))JSON.parse(fs.readFileSync(file,'utf8'));if(file.endsWith('.js'))new vm.Script(fs.readFileSync(file,'utf8'),{filename:file});}
+const files=walk(root);for(const file of files){if(file.endsWith('.json'))JSON.parse(fs.readFileSync(file,'utf8'));if(file.endsWith('.js')){const source=fs.readFileSync(file,'utf8');new vm.Script(source,{filename:file});for(const match of source.matchAll(/require\(\s*['"](\.[^'"]+)['"]\s*\)/g)){const target=path.resolve(path.dirname(file),match[1]);if(path.extname(target)&&!target.endsWith('.js'))throw Error('原生模块仅加载 JavaScript：'+file+' -> '+match[1]);const resolved=target.endsWith('.js')?target:target+'.js';if(!resolved.startsWith(root+path.sep)||!fs.existsSync(resolved))throw Error('无法解析模块：'+file+' -> '+match[1]);}}}
 const app=JSON.parse(fs.readFileSync(path.join(root,'app.json')));for(const page of app.pages)for(const ext of ['js','json','wxml','wxss'])if(!fs.existsSync(path.join(root,page+'.'+ext)))throw Error('缺少 '+page+'.'+ext);
 console.log('PASS · JSON、JavaScript、页面入口与文件结构');
 if(process.argv[2]){

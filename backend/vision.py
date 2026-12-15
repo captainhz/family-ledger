@@ -303,6 +303,7 @@ def normalize_result(result, image_count, taxonomy, category_kinds=None, rules=N
         if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
             confidence = 0
         currency = field('currency', 3).upper()
+        currency_uncertain = not bool(re.fullmatch(r'[A-Z]{3}', currency))
         if not re.fullmatch(r'[A-Z]{3}', currency):
             currency = 'CNY'
             confidence = min(confidence, 0.5)
@@ -311,5 +312,5 @@ def normalize_result(result, image_count, taxonomy, category_kinds=None, rules=N
         source = field('source')
         if source not in ('微信支付', '支付宝', '招商银行信用卡'):
             source = '其他截图'
-        transactions.append({'documentType': document_type, 'platform': field('platform', 50), 'orderId': field('orderId'), 'items': items, 'imageIndex': index, 'name': name, 'date': day, 'dateDefaulted': date_defaulted, 'paidAt': paid_at, 'cents': cents, 'type': kind, 'category': category, 'subcategory': subcategory, 'classificationSource': classification_source, 'classificationWarning': classification_warning, 'confidence': confidence, 'source': source, 'external': field('external'), 'payment': field('payment'), 'currency': currency})
+        transactions.append({'documentType': document_type, 'platform': field('platform', 50), 'orderId': field('orderId'), 'items': items, 'imageIndex': index, 'name': name, 'date': day, 'dateDefaulted': date_defaulted, 'paidAt': paid_at, 'cents': cents, 'type': kind, 'category': category, 'subcategory': subcategory, 'classificationSource': classification_source, 'classificationWarning': classification_warning, 'confidence': confidence, 'source': source, 'external': field('external'), 'payment': field('payment'), 'currency': currency, 'currencyUncertain': currency_uncertain})
     return {'transactions': transactions, 'unreadableImages': [i for i in range(image_count) if i not in covered]}

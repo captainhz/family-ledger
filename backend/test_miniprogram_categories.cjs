@@ -12,7 +12,7 @@ const tasks=[];
 const store={snapshot:()=>({data:state,user:{username:'owner',role},revision:1}),canEdit(){if(role==='viewer')throw Error('只读');},async save(next){state=next;writes++;}};
 const p={store,core,run(page,fn){const task=fn();tasks.push(task);return task;},confirm:async()=>true,toast(){}};
 vm.runInNewContext(fs.readFileSync('miniprogram/pages/manage/manage.js','utf8'),{
- Page:definition=>page=definition,require:name=>name==='../../utils/page'?p:{},wx:{showActionSheet:options=>sheet=options}
+ Page:definition=>page=definition,require:name=>name==='../../utils/page'?p:name==='../../utils/category-icons'?require('../miniprogram/utils/category-icons'):{},wx:{showActionSheet:options=>sheet=options}
 });
 page.data=core.clone(page.data);page.setData=function(update){Object.assign(this.data,update);};
 const event=(index,child)=>({currentTarget:{dataset:{index,...(child===undefined?{}:{child})}}});

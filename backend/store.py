@@ -1,6 +1,7 @@
 """Transactional per-record persistence and optimistic merging for the shared ledger."""
 import copy
 import json
+import time
 
 
 class Conflict(ValueError):
@@ -204,3 +205,23 @@ def migrate(db):
                 if entry.get("currency", "CNY") != "CNY":
                     entry["status"] = "pending"
             persist(db, row["id"], data, row["revision"])
+
+
+def receipt(revision, committed_at=None):
+    return encoded({"protocol": 2, "revision": revision, "committedAt": int(time.time()) if committed_at is None else committed_at})
+
+
+def compact_receipts(db):
+    """Preserve request identity forever; remove only legacy full response bodies.
+
+    Call inside the startup migration transaction, after a deployment backup.
+    There is deliberately no TTL that could make an old request executable again.
+    """
+    for row in db.execute("SELECT household_id,user_id,request_id,result FROM sync_requests"):
+        old = json.loads(row["result"])
+        if type(old.get("revision")) is not int or old["revision"] < 0:
+            raise ValueError("Invalid idempotency receipt; refusing migration")
+        if old.get("protocol") == 2 and "data" not in old:
+            continue
+        db.execute("UPDATE sync_requests SET result=? WHERE household_id=? AND user_id=? AND request_id=?",
+                   (receipt(old["revision"], old.get("committedAt", 0)), row["household_id"], row["user_id"], row["request_id"]))
