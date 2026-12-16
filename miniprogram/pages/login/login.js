@@ -1,8 +1,9 @@
 const {store,run}=require('../../utils/page');
 const config=require('../../config');
 Page({
- data:{showForm:false,version:config.version,connectionResult:'',url:'',showServiceAddress:!config.baseUrl,username:'',password:'',invite:'',mode:'login',busy:false,error:'',wechatEnabled:false,bindWechat:false,note:''},
+ data:{showForm:false,version:config.version,connectionResult:'',url:'',showServiceAddress:!config.baseUrl,username:'',password:'',invite:'',mode:'login',busy:false,error:'',wechatEnabled:false,bindWechat:false,note:'',privacyAccepted:false,needsFamily:false,familyName:'',newPassword:''},
  async onLoad(options={}){
+  if(store.snapshot().user?.needsFamily){this.setData({showForm:true,needsFamily:true,url:config.baseUrl||store.snapshot().baseUrl});return;}
   if(store.snapshot().user){wx.switchTab({url:'/pages/book/book'});return;}
   if(!options.invite&&options.manual!=='1'&&store.canAutoLogin()){
    wx.reLaunch({url:'/pages/launch/launch'});return;
@@ -23,26 +24,28 @@ Page({
    this.setData({wechatEnabled:!!status.enabled,connectionResult:status.enabled?'连接正常，微信登录已启用。':'连接正常，微信登录尚未启用。',note:status.enabled?'首次使用请登录账本账号并绑定微信。':'可使用账本账号登录。'});
   }catch(e){this.setData({connectionResult:'',wechatEnabled:false});throw e;}
  });},
+ onHide(){this.setData({password:'',newPassword:''});},onUnload(){this.onHide();},
  input(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value});},
  mode(e){this.setData({mode:e.currentTarget.dataset.mode,error:''});},
  toggleBinding(e){this.setData({bindWechat:e.detail.value.includes('bind')});},
+ logoutDetached(){run(this,async()=>{try{await store.logout();}catch(e){if(e.allowLocalLogout){await store.logout(true);}else throw e;}});},security(){wx.navigateTo({url:'/pages/security/security'});},privacy(){wx.navigateTo({url:'/pages/privacy/privacy'});},agree(e){this.setData({privacyAccepted:e.detail.value.includes('agree')});},recovery(){this.setData({mode:'recover',error:''});},recover(){run(this,async()=>{try{if(!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/.test(this.data.newPassword))throw Error('新密码至少8位，含大小写和数字');await store.recoverPassword(this.data.newPassword);this.setData({mode:'login',note:'密码已更新，请使用新密码或微信登录'});}finally{this.setData({newPassword:''});}});},chooseFamily(e){run(this,async()=>{await store.chooseFamily(e.currentTarget.dataset.mode,{name:this.data.familyName,invite:this.data.invite});wx.switchTab({url:'/pages/book/book'});});},afterLogin(){if(store.snapshot().user?.needsFamily){this.setData({needsFamily:true});return;}wx.switchTab({url:'/pages/book/book'});},
  async loginWithWechat(){
-  if(await store.wechatLogin()){wx.switchTab({url:'/pages/book/book'});return;}
+  if(await store.wechatLogin()){this.afterLogin();return;}
   this.setData({note:'当前微信尚未绑定，请登录你的账本账号并勾选绑定。'});
  },
  wechat(){run(this,async()=>this.loginWithWechat());},
  submit(){run(this,async()=>{
-  const d=this.data;
+  const d=this.data;if(d.mode!=='login'&&!d.privacyAccepted)throw Error('请先阅读并同意隐私与数据说明');
   if(!/^[A-Za-z0-9_.-]{3,40}$/.test(d.username))throw Error('用户名为 3–40 位字母、数字或 ._-');
   if(!d.password)throw Error('请输入密码');
   if(d.mode!=='login'&&!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/.test(d.password))throw Error('密码至少 8 位，含大小写字母和数字');
   if(d.mode==='join'&&!d.invite.trim())throw Error('请输入家庭邀请码');
   try{
-   await store.login(d.url,d.username,d.password,d.mode==='join'?d.invite.trim():'',d.mode!=='login');
+   await store.login(d.url,d.username,d.password,d.mode==='join'?d.invite.trim():'',d.mode!=='login',d.privacyAccepted);
    if(d.bindWechat){
     try{await store.bindWeChat(d.password);}catch(e){wx.showModal({title:'账号已登录，微信未绑定',content:e.message+'。可稍后在“我的”中绑定。',showCancel:false});}
    }
-   wx.switchTab({url:'/pages/book/book'});
+   this.afterLogin();
   }finally{this.setData({password:''});}
  });}
 });

@@ -14,7 +14,7 @@ const context=vm.createContext({assert,crypto,structuredClone,URL,console,locati
   assert.ok(familyInvitation.url.includes('/mobile.html#join='));assert.ok($('invitation').innerHTML.includes('复制注册链接'));assert.ok($('invitation').innerHTML.includes('24 小时'));
   let copied='';navigator={clipboard:{writeText:async text=>{copied=text}}};await copyInviteLink();assert.equal(copied,familyInvitation.url);
   cloud.user=null;let cleared=false;history={replaceState(){cleared=true}};
-  connectSession=async()=>{};const signup=new Map([['username','new-member'],['password','Test-pass-12345'],['invite',joinCode]]);signup.reset=()=>{};
+  connectSession=async()=>{};const signup=new Map([['privacyAccepted','on'],['username','new-member'],['password','Test-pass-12345'],['invite',joinCode]]);signup.reset=()=>{};
   await authenticate({preventDefault(){},target:signup,submitter:{value:'register',disabled:false}});assert.equal(sent.path,'register');assert.equal(sent.body.joinFamily,true);assert.equal(sent.body.invite,'test-invite-01234567890123456789');assert.equal(loginJoin,false);assert.equal(joinCode,'');assert.ok(cleared);
   console.log('PASS · 邀请链接生成、复制、自动填码、明确注册入口与注册意图');
  })()

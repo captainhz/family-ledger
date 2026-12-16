@@ -1,9 +1,13 @@
 """Family ledger API and static frontend. Python 3.9+, standard library only."""
-from datetime import date
+from datetime import date, datetime, timezone
 import hashlib
 import hmac
 import ipaddress
 import json
+import logging
+from logging.handlers import RotatingFileHandler
+import sys
+import uuid
 import os
 from pathlib import Path
 import re
@@ -15,6 +19,7 @@ from urllib.parse import urlsplit, parse_qs
 import store
 import vision
 import wechat_auth
+import accounts
 from files import parse_file
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -23,6 +28,25 @@ DB_PATH = Path(os.environ.get("LEDGER_DB", ROOT / "backend" / "data" / "ledger.s
 PUBLIC_ORIGIN = os.environ.get("LEDGER_ORIGIN", "http://localhost:8080").rstrip("/")
 SECURE = PUBLIC_ORIGIN.startswith("https://")
 MAX_BODY = 12 * 1024 * 1024
+
+
+
+SAFE_LOG_PATHS = frozenset(['/api/health','/api/setup-status','/api/privacy','/api/register','/api/login','/api/logout','/api/me','/api/wechat/status','/api/wechat/login','/api/wechat/bind','/api/wechat/unbind','/api/ledger','/api/files/parse','/api/vision/config','/api/vision/test','/api/vision/extract','/api/invites','/api/members/role','/api/members/remove','/api/members/transfer','/api/family/create','/api/family/join','/api/family/leave','/api/account/password','/api/account/close','/api/account/recover-wechat','/api/ops/status'])
+
+def configure_logs():
+    folder = DB_PATH.parent / 'logs'
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    handler = RotatingFileHandler(folder / 'service.jsonl', maxBytes=1024*1024, backupCount=2, encoding='utf8')
+    Path(handler.baseFilename).chmod(0o600)
+    handler.setFormatter(logging.Formatter('%(message)s'))
+    logger = logging.getLogger('ledger')
+    for old in logger.handlers[:]:
+        old.close()
+        logger.removeHandler(old)
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
 
 
 def connect():
@@ -70,14 +94,18 @@ def init_db():
           household_id TEXT PRIMARY KEY REFERENCES households(id),
           endpoint TEXT NOT NULL, model TEXT NOT NULL, api_key TEXT NOT NULL)""")
         db.execute("CREATE TABLE IF NOT EXISTS vision_test_attempts(household_id TEXT PRIMARY KEY, started INTEGER NOT NULL)")
+        accounts.init_schema(db)
         store.init_store(db)
         store.migrate(db)
         store.compact_receipts(db)
+        accounts.replay_deletions(db, DB_PATH.parent / 'deletions.jsonl')
+    with connect() as db:
+        accounts.flush_deletions(db, DB_PATH.parent / 'deletions.jsonl')
 
 
 class APIError(Exception):
-    def __init__(self, status, message):
-        self.status, self.message = status, message
+    def __init__(self, status, message, code=""):
+        self.status, self.message, self.code = status, message, code
 
 
 def password_hash(password, salt):
@@ -198,8 +226,16 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def response(self, status, data, cookie=None):
+        request_id = getattr(self, 'request_id', uuid.uuid4().hex)
+        elapsed = int((time.monotonic()-getattr(self, 'request_started', time.monotonic()))*1000)
+        path = urlsplit(self.path).path
+        if path not in SAFE_LOG_PATHS:
+            path = '/api/unknown'
+        logging.getLogger('ledger').log(logging.ERROR if status >= 500 else logging.INFO, json.dumps(dict(time=datetime.now(timezone.utc).isoformat(),requestId=request_id,path=path,status=status,milliseconds=max(0,elapsed),errorType=getattr(self,'error_kind','')),separators=(',',':')))
+
         body = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
+        self.send_header("X-Request-Id", request_id)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -226,23 +262,25 @@ class Handler(BaseHTTPRequestHandler):
             raise APIError(400, "请求格式错误")
         return body
 
-    def auth(self, db, mutation=False):
+    def auth(self, db, mutation=False, require_member=True):
         cookies = SimpleCookie()
         try:
             cookies.load(self.headers.get("Cookie", ""))
             token = cookies["ledger_session"].value
         except (KeyError, ValueError):
-            raise APIError(401, "请登录")
+            raise APIError(401, "请登录", "session_expired")
         user = db.execute("""
           SELECT u.id,u.username,m.household_id,m.role,s.csrf
           FROM sessions s JOIN users u ON u.id=s.user_id
-          JOIN memberships m ON m.user_id=u.id
+          LEFT JOIN memberships m ON m.user_id=u.id
           WHERE s.digest=? AND s.expires>?
         """, (digest(token), int(time.time()))).fetchone()
         if not user:
-            raise APIError(401, "登录已过期")
+            raise APIError(401, "登录已过期", "session_expired")
         if mutation and not hmac.compare_digest(self.headers.get("X-CSRF-Token", ""), user["csrf"]):
             raise APIError(403, "请刷新登录状态后重试")
+        if require_member and not user["household_id"]:
+            raise APIError(403, "请先创建家庭或使用邀请码加入家庭")
         return user
 
     def issue_session(self, db, user_id):
@@ -295,30 +333,38 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_api()
 
     def handle_api(self):
+        self.request_id = uuid.uuid4().hex
+        self.request_started = time.monotonic()
+        self.error_kind = ""
         try:
             if self.command != "GET" and self.headers.get("Origin") != PUBLIC_ORIGIN:
                 raise APIError(403, "请求来源不匹配")
             with connect() as db:
-                if urlsplit(self.path).path in ("/api/register", "/api/login", "/api/wechat/login", "/api/wechat/bind", "/api/wechat/unbind") and self.command == "POST":
+                if urlsplit(self.path).path in ("/api/register", "/api/login", "/api/wechat/login", "/api/wechat/bind", "/api/wechat/unbind", "/api/account/recover-wechat", "/api/account/password", "/api/account/close", "/api/family/leave", "/api/members/remove", "/api/members/transfer") and self.command == "POST":
                     self.rate_limit(db)
                     db.commit()
                 result, cookie = self.route(db)
+            with connect() as journal_db:
+                accounts.flush_deletions(journal_db, DB_PATH.parent / 'deletions.jsonl')
             self.response(200, result, cookie)
         except wechat_auth.WeChatError as error:
             self.response(error.status, {"error": error.message})
         except APIError as error:
-            self.response(error.status, {"error": error.message})
+            self.response(error.status, {"error": error.message, "code": error.code})
         except sqlite3.IntegrityError:
             self.response(409, {"error": "用户名已存在，或数据发生冲突"})
         except (BrokenPipeError, ConnectionResetError):
             pass
-        except Exception:
+        except Exception as error:
+            self.error_kind = type(error).__name__
             self.response(500, {"error": "服务器处理失败，请稍后重试"})
 
     def route(self, db):
         path, method = urlsplit(self.path).path, self.command
         if path == "/api/health" and method == "GET":
-            return {"ok": True, "database": "sqlite", "version": "0.12.3"}, None
+            return {"ok": True, "database": "sqlite", "version": "0.13.0"}, None
+        if path == "/api/privacy" and method == "GET":
+            return {"version": accounts.PRIVACY_VERSION, "registrationConsentRequired": True}, None
         if path == "/api/setup-status" and method == "GET":
             return {"needsSetup": db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None}, None
         if path in ("/api/register", "/api/login") and method == "POST":
@@ -329,6 +375,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(password, str) or not 1 <= len(password) <= 128:
                 raise APIError(400, "请输入有效密码（不超过 128 位）")
             if path == "/api/register":
+                if body.get("privacyAccepted") is not True or body.get("privacyVersion") != accounts.PRIVACY_VERSION:
+                    raise APIError(400, "注册前请阅读并同意隐私说明；旧版请先更新")
                 if not 8 <= len(password) <= 128 or not all(re.search(pattern, password) for pattern in (r"[A-Z]", r"[a-z]", r"[0-9]")):
                     raise APIError(400, "密码至少 8 位，须包含大写字母、小写字母和数字")
                 user_id, salt = secrets.token_hex(16), secrets.token_hex(16)
@@ -351,6 +399,8 @@ class Handler(BaseHTTPRequestHandler):
                     db.execute("INSERT INTO households(id,name) VALUES(?,?)", (household_id, username + "的家庭"))
                 db.execute("INSERT INTO users VALUES(?,?,?,?)", (user_id, username, salt, hashed))
                 db.execute("INSERT INTO memberships VALUES(?,?,?)", (user_id, household_id, role))
+                accounts.remember_membership(db, user_id, household_id)
+                db.execute("INSERT INTO privacy_consents VALUES(?,?,?)", (user_id, accounts.PRIVACY_VERSION, int(time.time())))
             else:
                 user = db.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
                 salt = user["salt"] if user else "00" * 16
@@ -364,19 +414,39 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/wechat/login" and method == "POST":
             body = self.body()
             appid, openid = wechat_auth.exchange(body.get("code"))
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             self.claim_wechat_code(db, body["code"])
             binding = db.execute("SELECT user_id FROM wechat_bindings WHERE appid=? AND openid=?", (appid, openid)).fetchone()
             if not binding:
                 return {"needsBinding": True}, None
             return {"ok": True}, self.issue_session(db, binding["user_id"])
-        user = self.auth(db, method != "GET")
+        if path == "/api/account/recover-wechat" and method == "POST":
+            body = self.body()
+            if not accounts.strong_password(body.get('newPassword')):
+                raise APIError(400, '新密码至少8位，包含大小写字母和数字')
+            appid, openid = wechat_auth.exchange(body.get('code'))
+            db.execute('BEGIN IMMEDIATE')
+            self.claim_wechat_code(db, body['code'])
+            binding = db.execute('SELECT u.id FROM wechat_bindings w JOIN users u ON u.id=w.user_id WHERE w.appid=? AND w.openid=?', (appid, openid)).fetchone()
+            if not binding:
+                raise APIError(400, '当前微信未绑定可恢复的账号，请使用原账号登录')
+            salt = secrets.token_hex(16)
+            db.execute('UPDATE users SET salt=?,password_hash=? WHERE id=?', (salt, password_hash(body['newPassword'], salt), binding['id']))
+            db.execute('DELETE FROM sessions WHERE user_id=?', (binding['id'],))
+            return {'ok': True}, None
+        if not db.in_transaction:
+            db.execute("BEGIN IMMEDIATE" if method != "GET" else "BEGIN")
+        user = self.auth(db, method != "GET", require_member=False)
         household_id = user["household_id"]
+        handled = accounts.handle(self, db, path, method, user, APIError, password_hash, digest)
+        if handled is not None:
+            return handled
         if path == "/api/me" and method == "GET":
             roster = [dict(row) for row in db.execute(
                 "SELECT u.id,u.username,m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.household_id=?", (household_id,))]
-            return {"username": user["username"], "userId": user["id"], "role": user["role"], "householdId": household_id, "csrf": user["csrf"], "roster": roster, "wechatBound": bool(db.execute("SELECT 1 FROM wechat_bindings WHERE appid=? AND user_id=?", (wechat_auth.configuration()[0], user["id"])).fetchone())}, None
-        if path in ("/api/wechat/bind", "/api/wechat/unbind") and method == "POST":
+            return {"username": user["username"], "userId": user["id"], "role": user["role"] or "unassigned", "needsFamily": not bool(household_id), "householdId": household_id, "csrf": user["csrf"], "familyName": (db.execute("SELECT name FROM households WHERE id=?", (household_id,)).fetchone() or [""])[0], "roster": roster, "wechatBound": bool(db.execute("SELECT 1 FROM wechat_bindings WHERE appid=? AND user_id=?", (wechat_auth.configuration()[0], user["id"])).fetchone())}, None
+        if path in ("/api/wechat/bind", "/api/wechat/unbind", "/api/account/recover-wechat", "/api/account/password", "/api/account/close", "/api/family/leave", "/api/members/remove", "/api/members/transfer") and method == "POST":
             body = self.body()
             password = body.get("password")
             account = db.execute("SELECT salt,password_hash FROM users WHERE id=?", (user["id"],)).fetchone()
@@ -386,7 +456,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise APIError(401, "账本密码错误，未修改微信绑定")
             if path.endswith("/bind"):
                 appid, openid = wechat_auth.exchange(body.get("code"))
-                db.execute("BEGIN IMMEDIATE")
+                if not db.in_transaction:
+                    db.execute("BEGIN IMMEDIATE")
                 self.claim_wechat_code(db, body["code"])
                 existing = db.execute("SELECT user_id,openid FROM wechat_bindings WHERE appid=? AND (openid=? OR user_id=?)", (appid, openid, user["id"])).fetchall()
                 if any(row["user_id"] != user["id"] or row["openid"] != openid for row in existing):
@@ -401,6 +472,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/logout" and method == "POST":
             db.execute("DELETE FROM sessions WHERE user_id=? AND csrf=?", (user["id"], user["csrf"]))
             return {"ok": True}, "ledger_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"
+        if not household_id:
+            raise APIError(403, "请先创建家庭或使用邀请码加入家庭")
+        if path == "/api/ops/status" and method == "GET":
+            if user["role"] != "owner":
+                raise APIError(403, "仅所有者可查看运行状态")
+            file = DB_PATH.parent / "ops-status.json"
+            return json.loads(file.read_text()) if file.is_file() else {"state":"unknown", "issues":["运行监测尚未生成状态"]}, None
         if path == "/api/vision/config" and method in ("GET", "PUT"):
             config = db.execute("SELECT * FROM vision_config WHERE household_id=?", (household_id,)).fetchone()
             if method == "GET":
@@ -422,7 +500,8 @@ class Handler(BaseHTTPRequestHandler):
             except vision.VisionError as error:
                 raise APIError(400, str(error))
             now = int(time.time())
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             recent = db.execute("SELECT started FROM vision_test_attempts WHERE household_id=?", (household_id,)).fetchone()
             if recent and now - recent["started"] < 10:
                 raise APIError(429, "请等待 10 秒后再测试连接")
@@ -438,7 +517,8 @@ class Handler(BaseHTTPRequestHandler):
             # Serialize calls per household; release the DB transaction before external requests.
             now = int(time.time())
             db.execute("CREATE TABLE IF NOT EXISTS vision_jobs(household_id TEXT PRIMARY KEY, expires INTEGER NOT NULL)")
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             job = db.execute("SELECT expires FROM vision_jobs WHERE household_id=?", (household_id,)).fetchone()
             if job and job["expires"] > now:
                 raise APIError(429, "家庭正在识别截图，请等待完成后重试")
@@ -471,7 +551,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise
                 raise APIError(400, "文件读取失败，请检查格式、密码及大小")
         if path == "/api/ledger" and method == "GET":
-            db.execute("BEGIN")
+            if not db.in_transaction:
+                db.execute("BEGIN")
             row = db.execute("SELECT data,revision FROM households WHERE id=?", (household_id,)).fetchone()
             query = parse_qs(urlsplit(self.path).query)
             if "since" in query:
@@ -490,7 +571,8 @@ class Handler(BaseHTTPRequestHandler):
             return {"revision": row["revision"], "data": store.state_from_records(db, household_id)}, None
         if path == "/api/ledger" and method in ("PUT", "PATCH"):
             body = self.body()
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             user = self.auth(db, True)
             if user["role"] == "viewer":
                 raise APIError(403, "只读成员无法修改账本")
@@ -559,7 +641,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def static(self):
         # Explicit whitelist prevents database files and server code from being served.
-        assets = {"": "index.html", "index.html": "index.html", "mobile.html": "mobile.html",
+        assets = {"": "index.html", "index.html": "index.html", "mobile.html": "mobile.html", "privacy.html": "privacy.html",
                   "phone-ui.js": "phone-ui.js", "style.css": "style.css", "mobile.js": "mobile.js", "ledger.js": "ledger.js", "features.js": "features.js",
                   "app.js": "app.js", "sync.js": "sync.js", "adapters.js": "adapters.js", "reconcile.js": "reconcile.js", "orders.js": "orders.js", "annual.js": "annual.js"}
         name = self.path.split("?", 1)[0].lstrip("/")
@@ -581,6 +663,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    configure_logs()
     init_db()
     port = int(os.environ.get("PORT", "8080"))
     host = os.environ.get("LEDGER_HOST", "127.0.0.1")

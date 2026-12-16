@@ -8,7 +8,7 @@ function sameOwner(a,b){return !!a&&!!b&&a.username===b.username&&(a.userId||'')
 function selectDraft(){if(draft)draftArchive.set(JSON.stringify(draft.owner),draft);draft=draftArchive.get(JSON.stringify(owner()))||null;}
 function clearDraft(){if(draft)draftArchive.delete(JSON.stringify(draft.owner));draft=null;}
 function snapshot(){return {data,user,revision,demo,busy,pending,baseUrl,refreshing:!!refreshFlight,viewVersion,draft:user&&draft&&sameOwner(owner(),draft.owner)?draft:null};}
-function requireLogin(){if(!user){wx.reLaunch({url:'/pages/launch/launch'});return false;}return true;}
+function requireLogin(allowNoFamily=false){if(user?.needsFamily&&!allowNoFamily){wx.reLaunch({url:'/pages/login/login?manual=1'});return false;}if(!user){wx.reLaunch({url:'/pages/launch/launch'});return false;}return true;}
 function enterDemo(){
  invalidateReads();loaded=false;api.clear();demo=true;skipAutoLogin=true;user={username:'演示成员',role:'owner',roster:[{username:'演示成员',role:'owner'},{username:'家人',role:'editor'}]};
  data=c.empty(user.username);data.members.push('家人');
@@ -19,7 +19,7 @@ function enterDemo(){
 function exitDemo(){if(!demo)return;invalidateReads();loaded=false;api.clear();demo=false;user=null;data=c.empty();base={};pending=null;busy=false;}
 // Reads never hold the write lock. Invalidated responses cannot overwrite a newer save/session.
 function refresh(knownUser=null,redirectOnExpiry=true){
- if(!user||demo||busy||pending||draft?.status==='editing'&&sameOwner(owner(),draft.owner))return Promise.resolve(false);
+ if(!user||user.needsFamily||demo||busy||pending||draft?.status==='editing'&&sameOwner(owner(),draft.owner))return Promise.resolve(false);
  if(refreshFlight)return refreshFlight.promise;
  const epoch=stateEpoch,identity=user,job={};
  const current=()=>epoch===stateEpoch&&user===identity&&!busy&&!pending;
@@ -30,7 +30,7 @@ function refresh(knownUser=null,redirectOnExpiry=true){
    const remote=await api.request('ledger');if(!current())return false;
    const changed=!loaded||remote.revision!==revision||JSON.stringify(me)!==JSON.stringify(user);
    api.setCSRF(me.csrf);user=me;
-   if(!loaded||remote.revision!==revision){revision=remote.revision;data=remote.data||c.empty(me.username);base=c.clone(remote.data||{});}
+   if(!loaded||remote.revision!==revision){revision=remote.revision;data=remote.data||c.empty(me.username);if(!remote.data&&me.familyName)data.preferences.familyName=me.familyName;base=c.clone(remote.data||{});}
    loaded=true;if(changed)viewVersion++;return changed;
   }catch(e){
    if(!current())return false;
@@ -39,17 +39,17 @@ function refresh(knownUser=null,redirectOnExpiry=true){
   }finally{if(refreshFlight===job)refreshFlight=null;}
  })();return job.promise;
 }
-async function login(url,username,password,invite,register=false){
+async function login(url,username,password,invite,register=false,privacyAccepted=false){
  if(busy||pending)throw Error('请先处理当前同步状态');invalidateReads();loaded=false;api.configure(url);baseUrl=api.validateBase(url);skipAutoLogin=false;api.clear();demo=false;
- await api.request(register?'register':'login','POST',{username,password,...(invite?{invite,joinFamily:true}:{})});
+ await api.request(register?'register':'login','POST',{username,password,...(register?{privacyAccepted:privacyAccepted===true,privacyVersion:require('./privacy').version}:{}),...(invite?{invite,joinFamily:true}:{})});
  user=await api.request('me');selectDraft();api.setCSRF(user.csrf);try{await refresh(user,false);}catch(e){user=null;api.clear();throw e;}
  wx.setStorageSync('family-ledger-service-url',baseUrl);
 }
-function canEdit(){if(!user)throw Error('请先登录');if(user.role==='viewer')throw Error('当前为只读成员');if(busy)throw Error('正在保存上一项修改，请稍候');if(pending)throw Error('有未确认同步的修改，请到数据页面重试或导出副本');}
+function canEdit(){if(user?.needsFamily)throw Error('请先加入家庭');if(!user)throw Error('请先登录');if(user.role==='viewer')throw Error('当前为只读成员');if(busy)throw Error('正在保存上一项修改，请稍候');if(pending)throw Error('有未确认同步的修改，请到数据页面重试或导出副本');}
 function expireSession(){invalidateReads();api.clear();user=null;data=c.empty();base={};loaded=false;viewVersion++;wx.reLaunch({url:'/pages/login/login?manual=1'});}
 function handleWriteFailure(e){
  // Only statuses guaranteed by our API to be rejected are safe to mark unsent.
- if([400,401,403,409,413,429].includes(e.status)){
+ if(pending&&[400,401,403,409,413,429].includes(e.status)){
   draft={...pending,status:e.status===409?'conflict':e.status===401?'auth':'rejected',error:e.message};pending=null;
   if(e.status===401)expireSession();
  }
@@ -93,7 +93,7 @@ async function restoreDraft(){
 async function discardDraft(){if(busy||pending)throw Error('请先确认正在保存的修改');clearDraft();data=c.clone(base);viewVersion++;await refresh();}
 
 async function discardPending(){if(busy)throw Error('同步进行中');invalidateReads();pending=null;await refresh();}
-async function logout(){if(pending||busy)throw Error('请先处理未同步修改');invalidateReads();if(!demo){try{await api.request('logout','POST',{});}catch(e){if(e.status!==401)throw e;}}loaded=false;viewVersion++;skipAutoLogin=true;api.clear();demo=false;user=null;data=c.empty();base={};wx.reLaunch({url:'/pages/login/login'});}
+async function logout(forceLocal=false){if(pending||busy)throw Error('请先处理未同步修改');invalidateReads();if(!demo&&!forceLocal){try{await api.request('logout','POST',{});}catch(e){if(e.status!==401){e.allowLocalLogout=true;throw e;}}}loaded=false;viewVersion++;skipAutoLogin=true;api.clear();demo=false;user=null;data=c.empty();base={};wx.reLaunch({url:'/pages/login/login'});}
 function startPolling(){stopPolling();const generation=pollEpoch;timer=setInterval(async()=>{
  if(typeof getCurrentPages!=='function')return;
  const page=getCurrentPages().slice(-1)[0];
@@ -135,5 +135,30 @@ function resumeSession(){
  authFlight=wechatLogin().finally(()=>{authFlight=null;});
  return authFlight;
 }
+
+function sessionExpired(){
+ if(pending){draft={...pending,status:'auth',error:'登录已过期，请重新登录后处理未保存修改'};pending=null;}
+ expireSession();
+}
+api.onSessionExpired?.(sessionExpired);
+async function accountAction(path,body){
+ if(demo)throw Error('请在真实账号中使用账户管理');
+ if(!user)throw Error('请先登录');
+ if(pending||busy||snapshot().draft)throw Error('请先到数据与备份处理未保存修改');
+ await api.request(path,'POST',body);
+ if(['account/password','account/close','family/leave'].includes(path)){skipAutoLogin=true;expireSession();}
+ else {loaded=false;await refresh();}
+}
+async function recoverPassword(newPassword){
+ if(pending||busy)throw Error('请先处理未保存修改');
+ await api.request('account/recover-wechat','POST',{code:await wechatCode(),newPassword});
+ skipAutoLogin=true;api.clear();user=null;data=c.empty();base={};loaded=false;
+}
+async function chooseFamily(path,body){
+ if(!user?.needsFamily)throw Error('当前账号已有家庭');
+ await api.request('family/'+path,'POST',body);
+ user=await api.request('me');api.setCSRF(user.csrf);selectDraft();loaded=false;await refresh(user,false);
+}
+
 function canAutoLogin(){return !skipAutoLogin;}
-module.exports={init,snapshot,requireLogin,enterDemo,exitDemo,refresh,login,save,retry,discardPending,logout,startPolling,stopPolling,canEdit,model,recognize,wechatStatus,wechatLogin,resumeSession,bindWeChat,unbindWeChat,canAutoLogin,restoreDraft,discardDraft,request:api.request};
+module.exports={init,snapshot,requireLogin,enterDemo,exitDemo,refresh,login,save,retry,discardPending,logout,startPolling,stopPolling,canEdit,model,recognize,wechatStatus,wechatLogin,resumeSession,bindWeChat,unbindWeChat,canAutoLogin,restoreDraft,discardDraft,accountAction,recoverPassword,chooseFamily,request:api.request};

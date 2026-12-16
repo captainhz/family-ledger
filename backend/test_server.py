@@ -49,8 +49,8 @@ class BackendTest(unittest.TestCase):
                 self.assertTrue(call(clients[0], "/api/setup-status")[1]["needsSetup"])
                 password = "Aa123456"
                 for weak in ("Aa12345", "aa123456", "AA123456", "Abcdefgh", "12345678"):
-                    self.assertEqual(call(clients[0], "/api/register", "POST", {"username": "weakuser", "password": weak})[0], 400)
-                self.assertEqual(call(clients[0], "/api/register", "POST", {"username": "owner", "password": password})[0], 200)
+                    self.assertEqual(call(clients[0], "/api/register", "POST", {"privacyAccepted": True, "privacyVersion": "2026-12-16", "username": "weakuser", "password": weak})[0], 400)
+                self.assertEqual(call(clients[0], "/api/register", "POST", {"privacyAccepted": True, "privacyVersion": "2026-12-16", "username": "owner", "password": password})[0], 200)
                 self.assertFalse(call(clients[0], "/api/setup-status")[1]["needsSetup"])
                 me = call(clients[0], "/api/me")[1]
                 ledger = {"schemaVersion": 2, "entries": [], "members": ["owner"], "rules": {}, "batches": [], "accounts": [], "taxonomy": [{"name": "资金转移", "active": True, "children": []}, {"name": "餐饮", "active": True, "children": [{"name": "饮料咖啡", "active": True}, {"name": "停用子类", "active": False}, {"name": "已删除", "active": True, "deleted": True}]}], "recurring": [], "budgets": {}}
@@ -58,7 +58,7 @@ class BackendTest(unittest.TestCase):
                 self.assertEqual(call(clients[0], "/api/ledger", "PUT", {"revision": 0, "data": ledger}, me["csrf"])[0], 200)
                 self.assertEqual(call(clients[0], "/api/ledger", "PUT", {"revision": 0, "data": ledger}, me["csrf"])[0], 409)
                 invite = call(clients[0], "/api/invites", "POST", {"role": "viewer"}, me["csrf"])[1]["code"]
-                self.assertEqual(call(clients[1], "/api/register", "POST", {"username": "viewer", "password": password, "invite": " " + invite + " "})[0], 200)
+                self.assertEqual(call(clients[1], "/api/register", "POST", {"privacyAccepted": True, "privacyVersion": "2026-12-16", "username": "viewer", "password": password, "invite": " " + invite + " "})[0], 200)
                 viewer = call(clients[1], "/api/me")[1]
                 defaults = call(clients[0], "/api/vision/config")[1]
                 self.assertEqual(defaults["model"], "kimi-k3.1-pro")
@@ -99,13 +99,13 @@ class BackendTest(unittest.TestCase):
                     self.assertEqual(provider.call_count, 1)
                 self.assertEqual(call(clients[1], "/api/ledger")[1]["data"], ledger)
                 self.assertEqual(call(clients[1], "/api/ledger", "PUT", {"revision": 1, "data": ledger}, viewer["csrf"])[0], 403)
-                self.assertEqual(call(clients[2], "/api/register", "POST", {"username": "reuse", "password": password, "invite": invite})[0], 400)
-                self.assertEqual(call(clients[2], "/api/register", "POST", {"username": "outsider", "password": password})[0], 200)
+                self.assertEqual(call(clients[2], "/api/register", "POST", {"privacyAccepted": True, "privacyVersion": "2026-12-16", "username": "reuse", "password": password, "invite": invite})[0], 400)
+                self.assertEqual(call(clients[2], "/api/register", "POST", {"privacyAccepted": True, "privacyVersion": "2026-12-16", "username": "outsider", "password": password})[0], 200)
                 self.assertIsNone(call(clients[2], "/api/ledger")[1]["data"])
                 self.assertEqual(call(clients[2], "/api/members/role", "POST", {"userId": viewer["userId"], "role": "editor"}, call(clients[2], "/api/me")[1]["csrf"])[0], 404)
                 self.assertEqual(call(clients[0], "/api/members/role", "POST", {"userId": viewer["userId"], "role": "editor"}, me["csrf"])[0], 200)
                 self.assertEqual(call(clients[1], "/api/ledger", "PUT", {"revision": 1, "data": ledger}, viewer["csrf"])[0], 200)
-                self.assertEqual(call(clients[3], "/api/register", "POST", {"username": "emptyjoin", "password": password, "invite": " ", "joinFamily": True})[0], 400)
+                self.assertEqual(call(clients[3], "/api/register", "POST", {"privacyAccepted": True, "privacyVersion": "2026-12-16", "username": "emptyjoin", "password": password, "invite": " ", "joinFamily": True})[0], 400)
                 self.assertEqual(call(clients[3], "/api/ledger")[0], 401)
                 self.assertEqual(call(clients[0], "/api/invites", "POST", {"role": "editor"}, me["csrf"], "https://other.example")[0], 403)
                 for path in ["/backend/data/ledger.sqlite3", "/backend/server.py", "/../backend/server.py"]:

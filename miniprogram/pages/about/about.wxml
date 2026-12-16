@@ -18,5 +18,5 @@
     <view class="about-copy">只访问你主动选择的相册图片，不调用摄像头。密码、会话、账本和模型 Key 不写入小程序本地持久存储。</view>
     <view class="about-copy">在“我的 → 数据与备份”可导出账本副本；使用在线记账和图片识别需要网络连接。</view>
   </view>
-  <view class="foot about-foot">识别结果可能有误，请在确认入账前核对金额、日期与分类。</view>
+  <button class="quiet spaced" bindtap="privacy">隐私与数据说明</button><view class="foot about-foot">识别结果可能有误，请在确认入账前核对金额、日期与分类。</view>
 </view>

@@ -91,7 +91,7 @@ function connectionView(){
  `<section class="box"><p>需从账本服务的 HTTP 或 HTTPS 网址打开。当前账号可以创建家庭，或凭一次性邀请码加入。</p>
  <form class="stack" onsubmit="authenticate(event)"><label>用户名<input name="username" required pattern="[A-Za-z0-9_.\\-]{3,40}" autocomplete="username" placeholder="3–40 位字母、数字或 ._-"></label><label>密码<input name="password" type="password" required minlength="1" maxlength="128" autocomplete="current-password"></label>
  <label>邀请码（加入已有家庭时填写）<input name="invite" autocomplete="off"></label>
- <div class="actions"><button name="action" value="login" class="primary">登录</button><button name="action" value="register">注册并创建 / 加入家庭</button></div></form>
+ <label><input type="checkbox" name="privacyAccepted">注册前请阅读并同意<a href="/privacy.html" target="_blank" rel="noopener">隐私与数据说明</a></label><div class="actions"><button name="action" value="login" class="primary">登录</button><button name="action" value="register">注册并创建 / 加入家庭</button></div></form>
  ${cloud.pending?'<button onclick="exportBackup()">下载未同步副本</button>':''}<p class="error">${esc(cloud.error)}</p></section>`;
  return backTitle('家庭共享',cloud.user.username+' · '+roleName(cloud.user.role))+`
  <section class="box spaced"><div class="between"><div><h2>${esc(familyName())}</h2><small>家庭名称</small></div>${cloud.user.role!=='viewer'?'<button onclick="editFamilyName()">编辑名称</button>':''}</div></section>
@@ -106,7 +106,7 @@ function connectionView(){
 async function authenticate(event){
  event.preventDefault();
  const form=event.target, action=event.submitter?.value||'login';
- const body=Object.fromEntries(new FormData(form));
+ const body=Object.fromEntries(new FormData(form));if(action==='register'){if(body.privacyAccepted!=='on'){cloud.error='注册前请阅读并同意隐私与数据说明。';render();return;}body.privacyAccepted=true;body.privacyVersion='2026-12-16';}
  if(action==='register'&&(!/^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9]).{8,128}$/.test(body.password||''))){cloud.error='密码至少 8 位，须包含大写字母、小写字母和数字。';render();return;}
  if(action==='register'&&loginJoin)body.joinFamily=true;
  const button=event.submitter||form.querySelector('button.primary');button.disabled=true;

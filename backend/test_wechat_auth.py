@@ -42,7 +42,7 @@ class WeChatAuthTest(unittest.TestCase):
                 self.assertEqual(call(phone,'wechat/status')[1], {'enabled':True})
                 with patch.object(server.wechat_auth,'exchange',side_effect=exchange):
                     self.assertEqual(call(phone,'wechat/login',{'code':'unbound'})[1],{'needsBinding':True})
-                    self.assertEqual(call(a,'register',{'username':'owner','password':'Aa123456'})[0],200)
+                    self.assertEqual(call(a,'register',{'privacyAccepted':True,'privacyVersion':'2026-12-16','username':'owner','password':'Aa123456'})[0],200)
                     csrf=call(a,'me')[1]['csrf']
                     self.assertEqual(call(a,'wechat/bind',{'code':'bind1','password':'Aa123456'})[0],403)
                     self.assertEqual(call(a,'wechat/bind',{'code':'bind1','password':'wrong'},csrf)[0],401)
@@ -53,7 +53,7 @@ class WeChatAuthTest(unittest.TestCase):
                     self.assertNotIn('openid',str(me));self.assertNotIn('private-test-only',str(me))
                     self.assertEqual(call(phone,'wechat/login',{'code':'phone1'})[0],401)
                     self.assertEqual(call(phone,'wechat/login',{'code':'invalid'})[0],401)
-                    self.assertEqual(call(b,'register',{'username':'second','password':'Aa123456'})[0],200)
+                    self.assertEqual(call(b,'register',{'privacyAccepted':True,'privacyVersion':'2026-12-16','username':'second','password':'Aa123456'})[0],200)
                     csrf_b=call(b,'me')[1]['csrf']
                     self.assertEqual(call(b,'wechat/bind',{'code':'conflict','password':'Aa123456'},csrf_b)[0],409)
                     self.assertEqual(call(a,'wechat/bind',{'code':'other-bind','password':'Aa123456'},csrf)[0],409)

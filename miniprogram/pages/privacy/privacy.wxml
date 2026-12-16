@@ -1,0 +1,1 @@
+<view class="page"><view class="title">隐私与数据说明</view><view class="muted spaced">更新于 {{version}}</view><view wx:for="{{sections}}" wx:key="title" class="card"><view class="h2">{{item.title}}</view><view class="spaced">{{item.text}}</view></view><button class="quiet" bindtap="platform">查看微信隐私保护指引</button></view>

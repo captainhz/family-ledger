@@ -38,7 +38,7 @@ class PhaseOne(unittest.TestCase):
         h = object.__new__(server.Handler)
         h.command, h.path = 'PATCH', '/api/ledger'
         h.body = lambda: body
-        h.auth = lambda db, mutation: dict(id='user', username='owner', role='owner', household_id='home')
+        h.auth = lambda db, mutation, **kwargs: dict(id='user', username='owner', role='owner', household_id='home')
         return h
 
     def submit(self, body):

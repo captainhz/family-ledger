@@ -6,6 +6,7 @@ Page({
   if(options.invite){wx.reLaunch({url:'/pages/login/login?invite='+encodeURIComponent(options.invite)});return;}
   const app=getApp(),result=await app.takeStartupSession();
   if(this.closed)return;
+  if(result.authenticated&&store.snapshot().user?.needsFamily){wx.reLaunch({url:'/pages/login/login?manual=1'});return;}
   if(result.authenticated&&store.snapshot().user){
    wx.switchTab({url:'/pages/book/book',fail:()=>{if(!this.closed)this.setData({error:'暂时无法打开账本，请重试。'});}});
    return;

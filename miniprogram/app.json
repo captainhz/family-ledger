@@ -9,7 +9,9 @@
     "pages/review/review",
     "pages/stats/stats",
     "pages/manage/manage",
-    "pages/about/about"
+    "pages/about/about",
+    "pages/privacy/privacy",
+    "pages/security/security"
   ],
   "window": {
     "navigationBarTitleText": "家庭记账",
