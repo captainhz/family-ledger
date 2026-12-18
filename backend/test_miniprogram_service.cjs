@@ -20,7 +20,7 @@ const store=require('../miniprogram/utils/store'),c=require('../miniprogram/util
  await store.logout();assert.equal(store.canAutoLogin(),false);
  const beforeWechatLogin=requestPaths.length;
  assert.equal(await store.wechatLogin(),true);assert.equal(store.canAutoLogin(),true);
- assert.deepEqual(requestPaths.slice(beforeWechatLogin),['/api/wechat/login','/api/me','/api/ledger']);
+ assert.deepEqual(requestPaths.slice(beforeWechatLogin),['/api/wechat/login']);
  assert.equal(store.snapshot().user.username,'native_owner');assert.equal(store.snapshot().data.entries.length,2);
  await store.unbindWeChat('Aa123456');assert.equal(store.snapshot().user,null);assert.equal(store.canAutoLogin(),false);
  assert.equal(await store.wechatLogin(),false);assert.equal(store.snapshot().user,null);
