@@ -31,11 +31,13 @@ function networkError(failure={}){
  const error=Error(message+(code===undefined?'':'（网络错误码 '+code+'）'));
  error.networkReason=reason;if(code!==undefined)error.networkCode=code;return error;
 }
-function request(path,method='GET',data){
+function request(path,method='GET',data,options={}){
  if(!base)return Promise.reject(Error('请先配置账本服务地址'));
  const requestEpoch=sessionEpoch;
- return new Promise((resolve,reject)=>wx.request({url:base+'/api/'+path,method,data,timeout:120000,
-  header:{'Content-Type':'application/json','Origin':base,...(cookie?{'Cookie':cookie}:{}),...(csrf?{'X-CSRF-Token':csrf}:{})},
+ const query=Number.isInteger(options.since)?'?since='+options.since:'';
+ const timeout=options.timeout||(method==='GET'?15000:['login','register','wechat/login'].includes(path)?12000:120000);
+ return new Promise((resolve,reject)=>wx.request({url:base+'/api/'+path+query,method,data,timeout,
+  header:{'Content-Type':'application/json','X-Ledger-Transport':'compact-v1','Origin':base,...(cookie?{'Cookie':cookie}:{}),...(csrf?{'X-CSRF-Token':csrf}:{})},
   success(res){
    const incoming=res.cookies||[];const header=res.header||{};
    const candidates=incoming.concat(header['Set-Cookie']||header['set-cookie']||[]);

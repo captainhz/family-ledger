@@ -23,6 +23,7 @@ jobs:
           node scripts/check-miniprogram.cjs
       - name: Backend regression checks
         run: |
+          python3 backend/test_transport.py
           python3 backend/test_accounts.py
           python3 backend/test_operations.py
           python3 backend/test_phase1_backend.py

@@ -1,6 +1,7 @@
 const api=require('./api'),c=require('./core');
 let data=c.empty(),base={},user=null,revision=0,demo=false,busy=false,pending=null,timer=null,baseUrl='',skipAutoLogin=false,authFlight=null,refreshFlight=null,stateEpoch=0,loaded=false,pollEpoch=0,draft=null,viewVersion=0;
 const draftArchive=new Map();
+let startupMessage='正在验证微信身份…';
 function invalidateReads(){stateEpoch++;refreshFlight=null;}
 function init(){baseUrl=api.defaultBase||wx.getStorageSync('family-ledger-service-url')||'';if(baseUrl){try{api.configure(baseUrl);}catch{baseUrl='';}}}
 function owner(){return {username:user?.username,userId:user?.userId||'',householdId:user?.householdId||''};}
@@ -27,7 +28,9 @@ function refresh(knownUser=null,redirectOnExpiry=true){
  job.promise=(async()=>{
   try{
    const me=knownUser||await api.request('me');if(!current())return false;
-   const remote=await api.request('ledger');if(!current())return false;
+   let remote;try{remote=await api.request('ledger','GET',undefined,loaded?{since:revision}:{});}catch(e){if(loaded&&e.status===400)remote=await api.request('ledger');else throw e;}if(!current())return false;
+   if(!Number.isInteger(remote.revision)||remote.revision<0)throw Error('账本响应不完整，请重试');
+   if(Array.isArray(remote.changes)){const next=c.clone(base);for(const op of remote.changes){if(op.collection==='settings'){if(op.after===null)delete next[op.id];else next[op.id]=op.after;}else{const rows=next[op.collection]||(next[op.collection]=[]),index=rows.findIndex(x=>x.id===op.id);if(index>=0)rows.splice(index,1);if(op.after!==null)rows.push(op.after);}}remote.data=next;}
    const changed=!loaded||remote.revision!==revision||JSON.stringify(me)!==JSON.stringify(user);
    api.setCSRF(me.csrf);user=me;
    if(!loaded||remote.revision!==revision){revision=remote.revision;data=remote.data||c.empty(me.username);if(!remote.data&&me.familyName)data.preferences.familyName=me.familyName;base=c.clone(remote.data||{});}
@@ -41,8 +44,8 @@ function refresh(knownUser=null,redirectOnExpiry=true){
 }
 async function login(url,username,password,invite,register=false,privacyAccepted=false){
  if(busy||pending)throw Error('请先处理当前同步状态');invalidateReads();loaded=false;api.configure(url);baseUrl=api.validateBase(url);skipAutoLogin=false;api.clear();demo=false;
- await api.request(register?'register':'login','POST',{username,password,...(register?{privacyAccepted:privacyAccepted===true,privacyVersion:require('./privacy').version}:{}),...(invite?{invite,joinFamily:true}:{})});
- user=await api.request('me');selectDraft();api.setCSRF(user.csrf);try{await refresh(user,false);}catch(e){user=null;api.clear();throw e;}
+ const result=await api.request(register?'register':'login','POST',{username,password,bootstrap:true,...(register?{privacyAccepted:privacyAccepted===true,privacyVersion:require('./privacy').version}:{}),...(invite?{invite,joinFamily:true}:{})});
+ await adoptLogin(result);
  wx.setStorageSync('family-ledger-service-url',baseUrl);
 }
 function canEdit(){if(user?.needsFamily)throw Error('请先加入家庭');if(!user)throw Error('请先登录');if(user.role==='viewer')throw Error('当前为只读成员');if(busy)throw Error('正在保存上一项修改，请稍候');if(pending)throw Error('有未确认同步的修改，请到数据页面重试或导出副本');}
@@ -105,15 +108,22 @@ async function model(){if(demo)return {endpoint:'https://api.kimi.com/coding/v1/
 async function recognize(images){canEdit();if(images.length<1||images.length>15)throw Error('每次导入 1–15 张截图');if(demo)return {transactions:images.map((_,i)=>({imageIndex:i,name:'演示账单 '+(i+1),date:c.today(),dateDefaulted:true,cents:1000+i*100,category:'餐饮',subcategory:'买菜',type:'expense',documentType:'payment',currency:'CNY',confidence:.7,source:'微信支付'})),unreadableImages:[]};return api.request('vision/extract','POST',{images});}
 function wechatCode(){return new Promise((resolve,reject)=>wx.login({timeout:10000,success:r=>r.code?resolve(r.code):reject(Error('未获取微信登录凭证，请重试')),fail:()=>reject(Error('微信登录失败，请重试或使用账号登录'))}));}
 async function wechatStatus(){return api.request('wechat/status');}
+async function adoptLogin(result){
+ user=result.user||await api.request('me');selectDraft();api.setCSRF(user.csrf);
+ try{
+  if(result.ledger){const remote=result.ledger;if(!Number.isInteger(remote.revision))throw Error('账本响应不完整，请重新打开');revision=remote.revision;data=remote.data||c.empty(user.username);if(!remote.data&&user.familyName)data.preferences.familyName=user.familyName;base=c.clone(remote.data||{});loaded=true;viewVersion++;}
+  else await refresh(user,false);
+ }catch(e){user=null;api.clear();throw e;}
+}
 async function wechatLogin(){
  if(demo)throw Error('演示模式无需登录，请先进入真实账本');
  if(busy||pending)throw Error('请先处理当前同步状态');
- const code=await wechatCode();
- invalidateReads();loaded=false;api.clear();const result=await api.request('wechat/login','POST',{code});
+ startupMessage='正在验证微信身份…';const code=await wechatCode();
+ startupMessage='正在读取家庭账本…';
+ invalidateReads();loaded=false;api.clear();const result=await api.request('wechat/login','POST',{code,bootstrap:true});
  if(result.needsBinding)return false;
- user=await api.request('me');selectDraft();api.setCSRF(user.csrf);
- try{await refresh(user,false);}catch(e){user=null;api.clear();throw e;}
- skipAutoLogin=false;return true;
+ await adoptLogin(result);
+ startupMessage='正在打开账本…';skipAutoLogin=false;return true;
 }
 async function bindWeChat(password){
  if(demo)throw Error('演示模式下不能绑定微信，请先登录真实账本');
@@ -161,4 +171,4 @@ async function chooseFamily(path,body){
 }
 
 function canAutoLogin(){return !skipAutoLogin;}
-module.exports={init,snapshot,requireLogin,enterDemo,exitDemo,refresh,login,save,retry,discardPending,logout,startPolling,stopPolling,canEdit,model,recognize,wechatStatus,wechatLogin,resumeSession,bindWeChat,unbindWeChat,canAutoLogin,restoreDraft,discardDraft,accountAction,recoverPassword,chooseFamily,request:api.request};
+module.exports={init,snapshot,requireLogin,enterDemo,exitDemo,refresh,login,save,retry,discardPending,logout,startPolling,stopPolling,canEdit,model,recognize,wechatStatus,wechatLogin,resumeSession,bindWeChat,unbindWeChat,canAutoLogin,restoreDraft,discardDraft,accountAction,recoverPassword,chooseFamily,startupStatus:()=>startupMessage,evidence:value=>require('./evidence').get(value),request:api.request};
