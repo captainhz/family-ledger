@@ -89,7 +89,7 @@ async function pollCloud(){
 function connectionView(){
  if(!cloud.user||cloud.authExpired)return title('家庭共享','登录后，所有设备通过服务端数据库访问同一本家庭账本。')+
  `<section class="box"><p>需从账本服务的 HTTP 或 HTTPS 网址打开。当前账号可以创建家庭，或凭一次性邀请码加入。</p>
- <form class="stack" onsubmit="authenticate(event)"><label>用户名<input name="username" required pattern="[A-Za-z0-9_.\\-]{3,40}" autocomplete="username" placeholder="3–40 位字母、数字或 ._-"></label><label>密码<input name="password" type="password" required minlength="1" maxlength="128" autocomplete="current-password"></label>
+ <form class="stack" onsubmit="authenticate(event)"><label>用户名<input name="username" required maxlength="40" autocomplete="username" placeholder="输入用户名"></label><label>密码<input name="password" type="password" required minlength="1" maxlength="128" autocomplete="current-password"></label>
  <label>邀请码（加入已有家庭时填写）<input name="invite" autocomplete="off"></label>
  <label><input type="checkbox" name="privacyAccepted">注册前请阅读并同意<a href="/privacy.html" target="_blank" rel="noopener">隐私与数据说明</a></label><div class="actions"><button name="action" value="login" class="primary">登录</button><button name="action" value="register">注册并创建 / 加入家庭</button></div></form>
  ${cloud.pending?'<button onclick="exportBackup()">下载未同步副本</button>':''}<p class="error">${esc(cloud.error)}</p></section>`;

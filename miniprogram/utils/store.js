@@ -115,12 +115,12 @@ async function adoptLogin(result){
   else await refresh(user,false);
  }catch(e){user=null;api.clear();throw e;}
 }
-async function wechatLogin(){
+async function wechatLogin(invitation={}){
  if(demo)throw Error('演示模式无需登录，请先进入真实账本');
  if(busy||pending)throw Error('请先处理当前同步状态');
  startupMessage='正在验证微信身份…';const code=await wechatCode();
  startupMessage='正在读取家庭账本…';
- invalidateReads();loaded=false;api.clear();const result=await api.request('wechat/login','POST',{code,bootstrap:true});
+ invalidateReads();loaded=false;api.clear();const result=await api.request('wechat/login','POST',{code,bootstrap:true,...invitation});
  if(result.needsBinding)return false;
  await adoptLogin(result);
  startupMessage='正在打开账本…';skipAutoLogin=false;return true;
@@ -155,6 +155,7 @@ async function accountAction(path,body){
  if(demo)throw Error('请在真实账号中使用账户管理');
  if(!user)throw Error('请先登录');
  if(pending||busy||snapshot().draft)throw Error('请先到数据与备份处理未保存修改');
+ if(user.passwordless||(user.wechatBound&&['members/remove','members/transfer','family/leave'].includes(path)))body={...body,code:await wechatCode()};
  await api.request(path,'POST',body);
  if(['account/password','account/close','family/leave'].includes(path)){skipAutoLogin=true;expireSession();}
  else {loaded=false;await refresh();}

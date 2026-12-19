@@ -27,6 +27,6 @@ vm.runInContext(['ledger.js','adapters.js','features.js','reconcile.js','orders.
  state.entries=[e('quote','expense',100,{category:"a' onclick='alert(1)"})];html=phoneStats();assert.ok(html.includes('onclick="showCategoryFlow(this.dataset.category)"'));assert.ok(!html.includes("showCategoryFlow('a'"));
  shotResults={transactions:[{imageIndex:0,name:'测试',cents:1000,type:'expense',documentType:'payment',date:today(),category:'餐饮',subcategory:'买菜',confidence:.99}],unreadableImages:[]};
  html=importView();assert.ok(html.indexOf('保存并核对')<html.indexOf('recognized-entry'));assert.ok(html.includes('<details class="recognized-entry"'));assert.ok(html.includes('二级分类'));
- assert.ok(loginView().includes('[A-Za-z0-9_.\\\\-]'));
+ cloud.needsSetup=false;loginJoin=false;assert.ok(!loginView().includes('pattern="[A-Za-z'));loginJoin=true;assert.ok(loginView().includes('[A-Za-z0-9_.\\\\-]'));
 `,context);
 console.log('PASS · 手机流水、退款筛选、预算界面移除、年度折叠、筛选不改数据、设置顺序与转义、真实导入结果顶部保存');

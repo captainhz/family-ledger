@@ -12,6 +12,8 @@ PRIVACY_VERSION = '2026-12-16'
 
 def init_schema(db):
     db.executescript('''
+    CREATE TABLE IF NOT EXISTS wechat_invite_receipts(digest TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, household_id TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS wechat_profiles(user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, avatar TEXT NOT NULL DEFAULT '', passwordless INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE IF NOT EXISTS privacy_consents(user_id TEXT NOT NULL,version TEXT NOT NULL,accepted INTEGER NOT NULL,PRIMARY KEY(user_id,version));
     CREATE TABLE IF NOT EXISTS membership_history(user_id TEXT NOT NULL,household_id TEXT NOT NULL,joined INTEGER NOT NULL,left_at INTEGER,PRIMARY KEY(user_id,household_id));
     CREATE TABLE IF NOT EXISTS deletion_events(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,alias TEXT NOT NULL,households TEXT NOT NULL,dissolved TEXT NOT NULL,created INTEGER NOT NULL,successors TEXT NOT NULL DEFAULT '{}');
@@ -151,7 +153,14 @@ def handle(h, db, path, method, user, Error, hash_password, digest):
     account = db.execute('SELECT * FROM users WHERE id=?', (uid,)).fetchone()
     password = body.get('password')
     import hmac
-    if not isinstance(password, str) or not 1 <= len(password) <= 128 or not hmac.compare_digest(hash_password(password, account['salt']), account['password_hash']):
+    if body.get('code'):
+        import wechat_auth
+        appid, openid = wechat_auth.exchange(body['code'])
+        h.claim_wechat_code(db, body['code'])
+        binding = db.execute('SELECT user_id FROM wechat_bindings WHERE appid=? AND openid=?', (appid, openid)).fetchone()
+        if not binding or binding['user_id'] != uid:
+            raise Error(403, '请使用当前账号绑定的微信验证')
+    elif not isinstance(password, str) or not 1 <= len(password) <= 128 or not hmac.compare_digest(hash_password(password, account['salt']), account['password_hash']):
         raise Error(400, '密码不正确，未执行操作')
     if path == '/api/account/password':
         new = body.get('newPassword')
@@ -159,6 +168,7 @@ def handle(h, db, path, method, user, Error, hash_password, digest):
             raise Error(400, '新密码至少8位，包含大小写字母和数字')
         salt = secrets.token_hex(16)
         db.execute('UPDATE users SET salt=?,password_hash=? WHERE id=?', (salt, hash_password(new, salt), uid))
+        db.execute('UPDATE wechat_profiles SET passwordless=0 WHERE user_id=?', (uid,))
         db.execute('DELETE FROM sessions WHERE user_id=?', (uid,))
         return {'ok': True, 'reauthenticate': True}, None
     if path in ('/api/members/remove', '/api/members/transfer'):
@@ -171,6 +181,7 @@ def handle(h, db, path, method, user, Error, hash_password, digest):
             db.execute("UPDATE memberships SET role='editor' WHERE user_id=?", (uid,))
             db.execute("UPDATE memberships SET role='owner' WHERE user_id=?", (target['user_id'],))
         else:
+            db.execute('DELETE FROM wechat_invite_receipts WHERE user_id=? AND household_id=?', (target['user_id'], hid))
             db.execute('DELETE FROM memberships WHERE user_id=?', (target['user_id'],))
             db.execute('DELETE FROM sessions WHERE user_id=?', (target['user_id'],))
             db.execute('UPDATE membership_history SET left_at=? WHERE user_id=? AND household_id=?', (int(time.time()), target['user_id'], hid))
@@ -182,6 +193,7 @@ def handle(h, db, path, method, user, Error, hash_password, digest):
             raise Error(400, '你当前没有加入家庭')
         if user['role'] == 'owner':
             raise Error(409, '所有者请先转移管理权，再退出家庭')
+        db.execute('DELETE FROM wechat_invite_receipts WHERE user_id=? AND household_id=?', (uid, hid))
         db.execute('DELETE FROM memberships WHERE user_id=?', (uid,))
         db.execute('DELETE FROM sessions WHERE user_id=?', (uid,))
         db.execute('UPDATE membership_history SET left_at=? WHERE user_id=? AND household_id=?', (int(time.time()), uid, hid))

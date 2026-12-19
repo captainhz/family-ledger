@@ -14,11 +14,11 @@ source = Path(__file__).resolve().parent.parent
 root = Path('/opt/family-ledger')
 current = root / 'current'
 previous = current.resolve(strict=True)
-release = root / 'releases' / 'v0.13.1'
+release = root / 'releases' / 'v0.14.0'
 if release.exists():
     raise SystemExit('Version already exists; review before replacing a release.')
 database = Path('/var/lib/family-ledger/ledger.sqlite3')
-backup = Path('/var/backups/family-ledger') / ('before-v0.13.1-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.sqlite3')
+backup = Path('/var/backups/family-ledger') / ('before-v0.14.0-' + datetime.now().strftime('%Y%m%d-%H%M%S') + '.sqlite3')
 # The snapshot is taken after stopping writes, immediately before migrations.
 release.mkdir(parents=True)
 release.chmod(0o755)
@@ -53,7 +53,7 @@ try:
         try:
             with urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=2) as response:
                 data = json.load(response)
-                if data.get('version') == '0.13.1':
+                if data.get('version') == '0.14.0':
                     break
         except OSError:
             pass
@@ -77,7 +77,7 @@ except Exception:
                 raise RuntimeError('Rollback database integrity failed')
     subprocess.run(['systemctl', 'start', 'family-ledger'], check=True)
     raise
-print('DEPLOYED v0.13.1; recovery snapshot validated; code and database rollback supported')
+print('DEPLOYED v0.14.0; recovery snapshot validated; code and database rollback supported')
 
 # Existing retention policy runs only after verified health.
 for name in ('backup.py', 'retention.py'):

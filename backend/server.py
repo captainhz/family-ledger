@@ -1,5 +1,7 @@
 """Family ledger API and static frontend. Python 3.9+, standard library only."""
 from datetime import date, datetime, timezone
+import base64
+import binascii
 import hashlib
 import hmac
 import ipaddress
@@ -298,10 +300,11 @@ class Handler(BaseHTTPRequestHandler):
     def profile(self, db, user_id, csrf):
         user=db.execute('SELECT u.id,u.username,m.household_id,m.role FROM users u LEFT JOIN memberships m ON m.user_id=u.id WHERE u.id=?',(user_id,)).fetchone()
         hid=user['household_id']
-        roster=[dict(r) for r in db.execute('SELECT u.id,u.username,m.role FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.household_id=?',(hid,))]
+        roster=[dict(r) for r in db.execute("SELECT u.id,u.username,m.role,COALESCE(p.avatar,'') avatar FROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN wechat_profiles p ON p.user_id=u.id WHERE m.household_id=?",(hid,))]
         name=db.execute('SELECT name FROM households WHERE id=?',(hid,)).fetchone()
         bound=db.execute('SELECT 1 FROM wechat_bindings WHERE appid=? AND user_id=?',(wechat_auth.configuration()[0],user_id)).fetchone()
-        return dict(username=user['username'],userId=user_id,role=user['role'] or 'unassigned',needsFamily=not bool(hid),householdId=hid,csrf=csrf,familyName=name[0] if name else '',roster=roster,wechatBound=bool(bound))
+        personal = db.execute('SELECT avatar,passwordless FROM wechat_profiles WHERE user_id=?',(user_id,)).fetchone()
+        return dict(avatar=personal['avatar'] if personal else '',passwordless=bool(personal and personal['passwordless']),username=user['username'],userId=user_id,role=user['role'] or 'unassigned',needsFamily=not bool(hid),householdId=hid,csrf=csrf,familyName=name[0] if name else '',roster=roster,wechatBound=bool(bound))
 
     def signed_in(self, db, user_id, bootstrap=False):
         cookie=self.issue_session(db,user_id)
@@ -385,7 +388,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self, db):
         path, method = urlsplit(self.path).path, self.command
         if path == "/api/health" and method == "GET":
-            return {"ok": True, "database": "sqlite", "version": "0.13.1"}, None
+            return {"ok": True, "database": "sqlite", "version": "0.14.0"}, None
         if path == "/api/privacy" and method == "GET":
             return {"version": accounts.PRIVACY_VERSION, "registrationConsentRequired": True}, None
         if path == "/api/setup-status" and method == "GET":
@@ -393,7 +396,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/register", "/api/login") and method == "POST":
             body = self.body()
             username, password = body.get("username"), body.get("password")
-            if not isinstance(username, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{3,40}", username):
+            if not isinstance(username, str) or not 1 <= len(username) <= 40 or (path == "/api/register" and not re.fullmatch(r"[A-Za-z0-9_.-]{3,40}", username)):
                 raise APIError(400, "用户名需为 3–40 位字母、数字或 ._-")
             if not isinstance(password, str) or not 1 <= len(password) <= 128:
                 raise APIError(400, "请输入有效密码（不超过 128 位）")
@@ -441,6 +444,56 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("BEGIN IMMEDIATE")
             self.claim_wechat_code(db, body["code"])
             binding = db.execute("SELECT user_id FROM wechat_bindings WHERE appid=? AND openid=?", (appid, openid)).fetchone()
+            invite = body.get('invite', '')
+            if invite:
+                if not isinstance(invite, str) or len(invite) > 100:
+                    raise APIError(400, '邀请码格式错误')
+                invitation = db.execute('SELECT * FROM invites WHERE digest=? AND expires>?', (digest(invite.strip()), int(time.time()))).fetchone()
+                if not invitation:
+                    receipt = db.execute('SELECT r.user_id FROM wechat_invite_receipts r JOIN memberships m ON m.user_id=r.user_id AND m.household_id=r.household_id WHERE r.digest=? AND r.expires>?', (digest(invite.strip()), int(time.time()))).fetchone()
+                    if receipt and binding and receipt['user_id'] == binding['user_id']:
+                        return self.signed_in(db, binding['user_id'], body.get('bootstrap') is True)
+                    raise APIError(400, '邀请码无效、已过期或已使用，请家人重新邀请')
+                if body.get('privacyAccepted') is not True or body.get('privacyVersion') != accounts.PRIVACY_VERSION:
+                    raise APIError(400, '请先阅读并同意隐私与数据说明')
+                hid = invitation['household_id']
+                if binding:
+                    uid = binding['user_id']
+                    member = db.execute('SELECT household_id FROM memberships WHERE user_id=?', (uid,)).fetchone()
+                    if member:
+                        if member['household_id'] != hid:
+                            raise APIError(409, '当前微信已有其他家庭，请先退出原家庭')
+                        return self.signed_in(db, uid, body.get('bootstrap') is True)
+                else:
+                    nickname = body.get('nickname', '')
+                    if not isinstance(nickname, str) or len(nickname) > 24 or re.search(r'[\x00-\x1f\x7f]', nickname):
+                        raise APIError(400, '昵称最多24个字符')
+                    nickname = nickname.strip() or '微信家人'
+                    username = nickname
+                    while db.execute('SELECT 1 FROM users WHERE username=?', (username,)).fetchone():
+                        username = nickname + '·' + secrets.token_hex(3)
+                    avatar = body.get('avatar', '')
+                    if not isinstance(avatar, str) or len(avatar) > 16000:
+                        raise APIError(400, '头像格式无效或过大，请重新选择')
+                    if avatar:
+                        match = re.fullmatch(r'data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)', avatar)
+                        try:
+                            image = base64.b64decode(match[2], validate=True) if match else b''
+                        except binascii.Error:
+                            image = b''
+                        if not image or not (image.startswith(b'\x89PNG\r\n\x1a\n') if match[1] == 'png' else image.startswith(b'\xff\xd8\xff')):
+                            raise APIError(400, '头像格式无效，请重新选择')
+                    uid, salt = secrets.token_hex(16), secrets.token_hex(16)
+                    db.execute('INSERT INTO users VALUES(?,?,?,?)', (uid, username, salt, password_hash(secrets.token_urlsafe(48), salt)))
+                    db.execute('INSERT INTO wechat_bindings VALUES(?,?,?,?)', (appid, openid, uid, int(time.time())))
+                    db.execute('INSERT INTO wechat_profiles VALUES(?,?,1)', (uid, avatar))
+                db.execute('INSERT INTO memberships VALUES(?,?,?)', (uid, hid, invitation['role']))
+                accounts.remember_membership(db, uid, hid)
+                db.execute('INSERT OR IGNORE INTO privacy_consents VALUES(?,?,?)', (uid, accounts.PRIVACY_VERSION, int(time.time())))
+                db.execute('DELETE FROM invites WHERE digest=?', (invitation['digest'],))
+                db.execute('DELETE FROM wechat_invite_receipts WHERE expires<=?', (int(time.time()),))
+                db.execute('INSERT INTO wechat_invite_receipts VALUES(?,?,?,?)', (invitation['digest'], uid, hid, invitation['expires']))
+                return self.signed_in(db, uid, body.get('bootstrap') is True)
             if not binding:
                 return {"needsBinding": True}, None
             return self.signed_in(db,binding['user_id'],body.get('bootstrap') is True)
@@ -456,6 +509,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise APIError(400, '当前微信未绑定可恢复的账号，请使用原账号登录')
             salt = secrets.token_hex(16)
             db.execute('UPDATE users SET salt=?,password_hash=? WHERE id=?', (salt, password_hash(body['newPassword'], salt), binding['id']))
+            db.execute('UPDATE wechat_profiles SET passwordless=0 WHERE user_id=?', (binding['id'],))
             db.execute('DELETE FROM sessions WHERE user_id=?', (binding['id'],))
             return {'ok': True}, None
         if not db.in_transaction:

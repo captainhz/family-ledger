@@ -4,9 +4,19 @@
  <block wx:if="{{needsFamily}}"><view class="card"><view class="h2">选择新的家庭</view><view class="muted spaced">当前账号已登录，尚未加入家庭。退出或被移除后，不会自动恢复原家庭的访问权限。</view><view class="field"><input value="{{invite}}" data-field="invite" bindinput="input" placeholder="家庭邀请码" /></view><button class="primary spaced" data-mode="join" bindtap="chooseFamily" disabled="{{busy}}">加入家庭</button><view class="field"><input value="{{familyName}}" data-field="familyName" bindinput="input" maxlength="20" placeholder="新的家庭名称" /></view><button class="quiet spaced" data-mode="create" bindtap="chooseFamily" disabled="{{busy}}">创建新家庭</button><view class="buttons spaced"><button class="text" bindtap="security">账号与安全</button><button class="text" bindtap="logoutDetached" disabled="{{busy}}">退出当前账号</button></view></view></block>
  <block wx:else>
   <view class="muted spaced">{{note}}</view><button class="text" bindtap="diagnose" disabled="{{busy}}">检测连接</button><view wx:if="{{connectionResult}}" class="muted spaced">{{connectionResult}}</view>
-  <button wx:if="{{wechatEnabled&&mode!=='recover'}}" class="primary spaced" bindtap="wechat" loading="{{busy}}" disabled="{{busy}}">微信快捷登录</button>
-  <view class="tabs"><button data-mode="login" bindtap="mode" class="{{mode==='login'?'active':''}}">登录</button><button data-mode="join" bindtap="mode" class="{{mode==='join'?'active':''}}">邀请码注册</button><button data-mode="create" bindtap="mode" class="{{mode==='create'?'active':''}}">创建家庭</button></view>
+  <button wx:if="{{wechatEnabled&&mode!=='recover'&&mode!=='join'}}" class="primary spaced" bindtap="wechat" loading="{{busy}}" disabled="{{busy}}">微信快捷登录</button>
+  <view class="tabs"><button data-mode="login" bindtap="mode" class="{{mode==='login'?'active':''}}">登录</button><button data-mode="join" bindtap="mode" class="{{mode==='join'?'active':''}}">受邀加入</button><button data-mode="create" bindtap="mode" class="{{mode==='create'?'active':''}}">创建家庭</button></view>
   <view wx:if="{{mode==='recover'}}" class="card"><view class="h2">通过已绑定微信找回密码</view><view class="muted spaced">只恢复当前微信已绑定的账号；没有绑定时，请使用原账号登录。</view><view class="field"><input value="{{newPassword}}" password data-field="newPassword" bindinput="input" maxlength="128" placeholder="至少8位，含大小写字母和数字" /></view><button class="primary spaced" bindtap="recover" disabled="{{busy}}">验证微信并重设密码</button></view>
+  <view wx:elif="{{mode==='join'}}" class="card">
+   <view class="h2">微信加入家庭</view>
+   <view class="muted spaced">使用当前微信加入共享账本，下次自动登录。</view>
+   <view class="field"><text class="label">家庭邀请码</text><input value="{{invite}}" data-field="invite" bindinput="input" placeholder="家人分享的邀请码" /></view>
+   <button class="quiet spaced" open-type="chooseAvatar" bindchooseavatar="chooseAvatar" disabled="{{busy}}"><image wx:if="{{avatarPath}}" src="{{avatarPath}}" style="width:64rpx;height:64rpx;border-radius:50%;vertical-align:middle;margin-right:12rpx" />{{avatarPath?'更换头像':'选择微信头像（可选）'}}</button>
+   <view class="field"><text class="label">微信昵称（可选）</text><input type="nickname" maxlength="24" value="{{nickname}}" data-field="nickname" bindinput="input" bindblur="input" placeholder="使用微信昵称或填写称呼" /></view>
+   <checkbox-group bindchange="agree"><label class="muted"><checkbox value="agree" checked="{{privacyAccepted}}" color="#2f6b57" />我已阅读并同意隐私与数据说明</label></checkbox-group>
+   <button class="primary spaced" loading="{{busy}}" disabled="{{busy}}" bindtap="joinWechat">微信登录并加入家庭</button>
+   <button class="text" data-mode="login" bindtap="mode">已有账本账号？使用原账号登录</button>
+  </view>
   <view wx:else class="card">
    <view wx:if="{{showServiceAddress}}" class="field"><text class="label">账本服务地址</text><input value="{{url}}" data-field="url" bindinput="input" placeholder="https://你的服务域名" /></view>
    <view class="field"><text class="label">用户名</text><input value="{{username}}" data-field="username" bindinput="input" maxlength="40" placeholder="输入用户名" /></view>
